@@ -46,9 +46,9 @@ async def example_http(name: str) -> AsyncIterator[str]:
 
 
 @asynccontextmanager
-async def serve(app: Starlette) -> AsyncIterator[str]:
+async def serve(app: Starlette, port: int | None = None) -> AsyncIterator[str]:
     """Run an ASGI app on a free port in this event loop; yields its base URL."""
-    port = free_port()
+    port = port or free_port()
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     task = asyncio.create_task(server.serve())
     try:
