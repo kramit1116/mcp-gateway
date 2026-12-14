@@ -69,7 +69,7 @@ class Upstream:
         else:
             assert cfg.url is not None
             if cfg.headers:
-                # The credential is attached here, on the gateway's own connection; the agent's headers never get this far.
+                # The credential is attached on the gateway's own connection; agent headers never get this far.
                 http = await self._stack.enter_async_context(httpx2.AsyncClient(headers=dict(cfg.headers)))
                 target = streamable_http_client(cfg.url, http_client=http)
             else:
