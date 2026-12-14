@@ -26,3 +26,14 @@ def test_missing_variable_and_unknown_keys_are_errors() -> None:
 
 def test_empty_file_means_no_upstreams() -> None:
     assert parse_upstreams({}, env={}) == []
+
+
+def test_credential_reference_reads_the_encrypted_store(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from mcpgw.credentials import CredentialStore, new_key
+
+    store = CredentialStore(tmp_path / "c.json", new_key())
+    store.put("mail", {"Authorization": "Bearer M"})
+    cfg = parse_upstreams({"upstreams": [{"name": "mail", "url": "u", "credential": "mail"}]}, env={}, store=store)
+    assert cfg[0].headers == {"Authorization": "Bearer M"}
+    with pytest.raises(ValueError, match="no store"):
+        parse_upstreams({"upstreams": [{"name": "mail", "url": "u", "credential": "mail"}]}, env={})
