@@ -12,6 +12,8 @@ from typing import Any
 
 import mcp_types as types
 from mcp.server import ServerRequestContext
+from mcp.server.auth.provider import OAuthAuthorizationServerProvider, TokenVerifier
+from mcp.server.auth.settings import AuthSettings
 from mcp.server.lowlevel import Server
 from starlette.applications import Starlette
 
@@ -65,9 +67,25 @@ class Gateway:
         upstream, tool = parts
         return await self.upstreams[upstream].call_tool(tool, params.arguments)
 
-    def http_app(self, path: str = "/mcp") -> Starlette:
-        """The streamable HTTP application. Upstreams are connected for the lifetime of the app."""
-        inner = self.server.streamable_http_app(streamable_http_path=path)
+    def http_app(
+        self,
+        path: str = "/mcp",
+        *,
+        auth: AuthSettings | None = None,
+        token_verifier: TokenVerifier | None = None,
+        auth_server_provider: OAuthAuthorizationServerProvider[Any, Any, Any] | None = None,
+    ) -> Starlette:
+        """The streamable HTTP application. Upstreams are connected for the lifetime of the app.
+
+        With `auth` and `token_verifier` every request needs a valid bearer token, and the app publishes Protected
+        Resource Metadata. `auth_server_provider` additionally serves a development authorization server.
+        """
+        inner = self.server.streamable_http_app(
+            streamable_http_path=path,
+            auth=auth,
+            token_verifier=token_verifier,
+            auth_server_provider=auth_server_provider,
+        )
         inner_lifespan = inner.router.lifespan_context
 
         @asynccontextmanager
