@@ -11,9 +11,11 @@ from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 from typing import Any
 
+import httpx2
 import mcp_types as types
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
+from mcp.client.streamable_http import streamable_http_client
 
 SEPARATOR = "__"
 
@@ -61,12 +63,17 @@ class Upstream:
 
     async def connect(self) -> None:
         cfg = self.config
-        target: str | StdioServerParameters
+        target: Any
         if cfg.command is not None:
             target = StdioServerParameters(command=cfg.command, args=list(cfg.args), env=dict(cfg.env) or None)
         else:
             assert cfg.url is not None
-            target = cfg.url
+            if cfg.headers:
+                # The credential is attached here, on the gateway's own connection; the agent's headers never get this far.
+                http = await self._stack.enter_async_context(httpx2.AsyncClient(headers=dict(cfg.headers)))
+                target = streamable_http_client(cfg.url, http_client=http)
+            else:
+                target = cfg.url
         self._client = await self._stack.enter_async_context(Client(target))
 
     async def close(self) -> None:
