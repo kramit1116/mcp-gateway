@@ -1,0 +1,6 @@
+{
+  "name": "mcpgw-ts-client-check",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@modelcontextprotocol/sdk": "1.32.2" }
+}
