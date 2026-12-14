@@ -223,4 +223,12 @@ A benign workload of ordinary calls under the same policies measures the false-b
 
 ## 10. What failed
 
-Nothing yet.
+- M2 deviations from the plan above: (1) the development authorization server is built on the SDK's OAuth routes
+  (`mcp.server.auth`) with our own provider, not Authlib: fewer lines, the same spec behaviour (PKCE S256, dynamic client
+  registration, RFC 8707 resource check, metadata documents), and it is tested with the SDK's own OAuth client. (2) OAuth
+  client ID metadata documents are not implemented; agents register dynamically or are pre-registered. (3) Tokens are signed
+  with Ed25519 (EdDSA) and verified against keys configured per issuer and key id; there is no JWKS fetch yet, so key rotation
+  means a config change. (4) A `jti` replay cache applies only to tokens carrying `otu` (one-time); ordinary access tokens are
+  reusable for their 5-minute life by design, and a captured one can be revoked by `jti`.
+- Pitfall: async pytest fixtures that hold an SDK client or stdio upstream hang, because the anyio task group is entered and
+  left in different tasks. Tests enter the gateway inside the test body.
