@@ -6,6 +6,7 @@ sent (its token, its headers) is passed on; an upstream sees only the credential
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
@@ -32,6 +33,8 @@ class UpstreamConfig:
     headers: Mapping[str, str] = field(default_factory=dict)  # upstream credentials, never shown to agents
 
     def __post_init__(self) -> None:
+        if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", self.name):
+            raise ValueError(f"upstream name {self.name!r} must be lowercase letters, digits and single hyphens")
         if not self.name or SEPARATOR in self.name:
             raise ValueError(f"upstream name {self.name!r} must be non-empty and must not contain {SEPARATOR!r}")
         if (self.url is None) == (self.command is None):

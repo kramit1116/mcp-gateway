@@ -73,10 +73,8 @@ async def test_dry_run_with_approval_rule_still_does_not_call() -> None:
     policy = parse({"rules": [{"id": "ask", "effect": "approve"}], "modes": [{"agent": "local", "mode": "dry-run"}]})
     async with Gateway([cfg("mail")], policy, trust_first_sync=True).running() as gw, Client(gw.server) as c:
         out = await c.call_tool("mail__send_mail", MAIL)
-        assert out.is_error and "approval required" in out.content[0].text  # type: ignore[union-attr]
-        gw.approvals.decide(gw.approvals.pending()[0].id, True, "admin")
-        out = await c.call_tool("mail__send_mail", MAIL)
-        assert "dry run" in out.content[0].text  # type: ignore[union-attr]
+        assert out.is_error and "would need a person" in out.content[0].text  # type: ignore[union-attr]
+        assert gw.approvals.pending() == []  # a dry run leaves no entry in the admin queue
 
 
 async def test_rate_limit_and_budget_refuse_with_a_reason() -> None:
@@ -149,3 +147,29 @@ async def test_every_content_type_is_redacted() -> None:
     )
     out = gw._clean_result(result).model_dump_json()
     assert key not in out and out.count("REDACTED") >= 5
+
+
+def test_upstream_names_cannot_break_namespacing() -> None:
+    import pytest
+
+    from mcpgw.upstream import UpstreamConfig
+
+    for bad in ("mail_", "_mail", "Mail", "a__b", "", "a b"):
+        with pytest.raises(ValueError):
+            UpstreamConfig(name=bad, command="x")
+    UpstreamConfig(name="mail-2", command="x")
+
+
+async def test_rate_limited_call_keeps_its_approval() -> None:
+    policy = parse({"rules": [{"id": "ask", "effect": "approve"}]})
+    limiter = Limiter(rate_limits=(RateLimit("user", per_second=0.001, burst=1),))
+    async with (
+        Gateway([cfg("mail")], policy, limiter=limiter, trust_first_sync=True).running() as gw,
+        Client(gw.server) as c,
+    ):
+        gw.limiter.check("local", "local", "mail__send_mail")  # use up the only token
+        await c.call_tool("mail__send_mail", MAIL)
+        gw.approvals.decide(gw.approvals.pending()[0].id, True, "admin")
+        out = await c.call_tool("mail__send_mail", MAIL)
+        assert "rate limit" in out.content[0].text  # type: ignore[union-attr]
+        assert gw.approvals.consume("local", "local", "mail__send_mail", MAIL) is not None  # still usable

@@ -253,6 +253,9 @@ class Gateway:
             return finish(
                 "pin-blocked", _error(f"blocked: the definition of {params.name} is {status} and not approved")
             )
+        used = None
+        if decision.effect == "approve" and decision.mode == "dry-run":  # a dry run must not fill the approval queue
+            return finish("dry-run", _error(f"dry run: would need a person's approval (rule {decision.rule_id})"))
         if decision.effect == "approve":
             used = self.approvals.consume(user, agent, params.name, arguments)
             if used is None:
@@ -280,6 +283,8 @@ class Gateway:
             )
         verdict = self.limiter.check(user, agent, params.name)
         if not verdict.ok:
+            if used is not None:
+                used.state = "approved"  # the approval was not spent: the call never ran
             return finish("rate-limited", _error(f"{verdict.reason}; retry in {verdict.retry_after:.0f}s"))
         clean_args = shown_args
         try:
