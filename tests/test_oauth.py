@@ -17,7 +17,7 @@ from mcp.shared.auth import AuthorizationCodeResult, OAuthClientInformationFull,
 from mcpgw.auth.setup import DevAuth, authenticated_app, dev_auth
 from mcpgw.auth.tokens import Signer
 from mcpgw.gateway import Gateway
-from mcpgw.policy.loader import allow_everything
+from mcpgw.policy.loader import allow_everything, parse
 from mcpgw.upstream import UpstreamConfig
 
 from .conftest import free_port, serve
@@ -144,3 +144,21 @@ async def test_refresh_token_rotates_and_the_old_one_is_dead() -> None:
         assert await p.load_refresh_token(client, first.refresh_token or "") is None
         other = OAuthClientInformationFull(client_id="thief", redirect_uris=["http://localhost:3000/cb"])  # type: ignore[list-item]
         assert await p.load_refresh_token(other, second.refresh_token or "") is None  # bound to its client
+
+
+async def test_policy_sees_the_user_and_agent_from_the_token() -> None:
+    port = free_port()
+    da = dev_auth(f"http://127.0.0.1:{port}", user="alice")
+    policy = parse({"rules": [{"id": "bob-only", "effect": "allow", "users": ["bob"]}]})
+    gw = Gateway(
+        [UpstreamConfig(name="echo", command=sys.executable, args=("-m", "mcpgw.examples.servers", "echo"))], policy
+    )
+    async with serve(authenticated_app(gw, da), port):
+        storage = MemoryStorage()
+        http = httpx2.AsyncClient(auth=oauth_provider(da.base_url, storage))
+        async with Client(streamable_http_client(da.resource, http_client=http)) as client:
+            assert (await client.list_tools()).tools == []  # alice may use nothing, so she sees nothing
+            out = await client.call_tool("echo__echo", {"text": "x"})
+            assert out.is_error
+    rec = gw.records[-1]
+    assert rec.user == "alice" and rec.agent == storage.info.client_id and rec.effect == "deny"  # type: ignore[union-attr]
