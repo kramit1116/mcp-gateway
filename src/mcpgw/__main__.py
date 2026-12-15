@@ -9,6 +9,7 @@ from pathlib import Path
 import uvicorn
 from mcp.server.stdio import stdio_server
 
+from mcpgw.audit import AuditLog, load_or_create_key, public_pem
 from mcpgw.auth.setup import authenticated_app, dev_auth
 from mcpgw.config import load
 from mcpgw.credentials import CredentialStore
@@ -16,6 +17,13 @@ from mcpgw.gateway import Gateway
 from mcpgw.pins import PinStore
 from mcpgw.policy.loader import allow_everything, load_limits
 from mcpgw.policy.loader import load as load_policy
+
+
+def open_audit(data_dir: Path) -> AuditLog:
+    data_dir.mkdir(parents=True, exist_ok=True)
+    key = load_or_create_key(data_dir / "audit.key")
+    (data_dir / "audit.pub").write_bytes(public_pem(key))
+    return AuditLog(data_dir / "audit.db", key)
 
 
 async def serve_stdio(gateway: Gateway) -> None:
@@ -33,7 +41,7 @@ def main() -> None:
     ap.add_argument(
         "--approval-wait", type=float, default=0.0, help="seconds a call waits for a person (0: answer at once)"
     )
-    ap.add_argument("--pins", type=Path, help="file that keeps approved tool definitions across restarts")
+    ap.add_argument("--data-dir", type=Path, help="keeps audit.db, audit.key and pins.json; default: in memory only")
     ap.add_argument(
         "--trust-first-sync", action="store_true", help="approve the tools of an upstream the first time it is seen"
     )
@@ -57,7 +65,8 @@ def main() -> None:
         shadow,
         limiter=limiter,
         approval_wait=a.approval_wait,
-        pins=PinStore(a.pins),
+        pins=PinStore(a.data_dir / "pins.json" if a.data_dir else None),
+        audit=open_audit(a.data_dir) if a.data_dir else None,
         trust_first_sync=a.trust_first_sync,
     )
     if a.http is None:
