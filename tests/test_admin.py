@@ -177,5 +177,7 @@ async def test_live_feed_counts_calls_and_metrics() -> None:  # type: ignore[no-
         text = (await client.get("/metrics")).text
         assert 'mcpgw_calls_total{outcome="held"} 1' in text and 'mcpgw_calls_total{outcome="denied"} 1' in text
         assert "mcpgw_approvals_pending 1" in text
+        assert 'mcpgw_decisions_total{effect="deny"} 1' in text and "mcpgw_audit_degraded 0" in text
+        assert "mcpgw_rate_limit_refusals_total 0" in text
         calls = (await client.get("/calls")).text
         assert "mail__send_mail" in calls and "held" in calls

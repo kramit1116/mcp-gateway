@@ -209,7 +209,18 @@ class Admin:
             f"mcpgw_approvals_pending {len(self.gw.approvals.pending())}",
             "# TYPE mcpgw_pins_pending gauge",
             f"mcpgw_pins_pending {len(self.gw.pins.pending())}",
+            "# TYPE mcpgw_rate_limit_refusals_total counter",
+            f"mcpgw_rate_limit_refusals_total {self.gw.limiter.hits}",
+            "# TYPE mcpgw_audit_degraded gauge",
+            f"mcpgw_audit_degraded {int(self.gw.degraded)}",
+            "# TYPE mcpgw_redactions_total counter",
         ]
+        for kind, n in sorted(self.gw.redactor.hits.items()):
+            lines.append(f'mcpgw_redactions_total{{kind="{kind}"}} {n}')
+        by_effect = Counter(x.effect for x in self.gw.records)
+        lines.append("# TYPE mcpgw_decisions_total counter")
+        for effect, n in sorted(by_effect.items()):
+            lines.append(f'mcpgw_decisions_total{{effect="{effect}"}} {n}')
         return PlainTextResponse("\n".join(lines) + "\n")
 
 
