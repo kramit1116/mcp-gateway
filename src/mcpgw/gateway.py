@@ -164,9 +164,7 @@ class Gateway:
         self, ctx: ServerRequestContext[Any], params: types.CallToolRequestParams
     ) -> types.CallToolResult:
         parts = split(params.name)
-        if parts is None or parts[0] not in self.upstreams:
-            return _error(f"unknown tool {params.name!r}")
-        upstream, tool = parts
+        upstream, tool = parts if parts is not None and parts[0] in self.upstreams else ("", "")
         user, agent = identity()
         arguments = params.arguments or {}
         call = Call(user, agent, params.name, arguments)
@@ -226,6 +224,8 @@ class Gateway:
 
         if decision.effect == "deny":
             return finish("denied", _error(f"denied: {decision.reason}"))
+        if not upstream:  # logged like any other call: probing for tool names is worth seeing
+            return finish("denied", _error(f"unknown tool {params.name!r}"))
         await self.sync_pins()
         if not self.pins.usable(params.name):
             status = self.pins.status(params.name)
