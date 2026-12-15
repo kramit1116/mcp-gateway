@@ -1,0 +1,11 @@
+rules:
+  - id: reads
+    effect: allow
+    tools: ["echo__*", "mail__outbox_size"]
+  - id: mail-needs-a-person
+    effect: approve
+    tools: ["mail__send_mail"]
+  - id: no-bulk-delete
+    effect: deny
+    tools: ["mail__delete_all"]
+    reason: bulk delete is never allowed
