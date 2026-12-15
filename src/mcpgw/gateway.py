@@ -10,7 +10,7 @@ import time
 from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import mcp_types as types
@@ -21,7 +21,10 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.lowlevel import Server
 from starlette.applications import Starlette
 
+from mcpgw.approvals import ApprovalStore
+from mcpgw.limits import Limiter
 from mcpgw.policy.engine import Call, Decision, Policy
+from mcpgw.redact import Redactor
 from mcpgw.upstream import Upstream, UpstreamConfig, qualify, split
 
 LOCAL = ("local", "local")  # identity when the front end has no authentication (stdio, or HTTP without OAuth)
@@ -41,6 +44,9 @@ class Record:
     reason: str
     shadow_effect: str | None = None
     shadow_rule_id: str | None = None
+    approval_id: str | None = None
+    outcome: str = ""  # forwarded, held, denied, dry-run, rate-limited, upstream-error
+    redactions: int = 0
 
 
 def identity() -> tuple[str, str]:
@@ -53,12 +59,30 @@ def identity() -> tuple[str, str]:
 
 class Gateway:
     def __init__(
-        self, configs: list[UpstreamConfig], policy: Policy | None = None, shadow_policy: Policy | None = None
+        self,
+        configs: list[UpstreamConfig],
+        policy: Policy | None = None,
+        shadow_policy: Policy | None = None,
+        *,
+        approvals: ApprovalStore | None = None,
+        limiter: Limiter | None = None,
+        redactor: Redactor | None = None,
+        approval_wait: float = 0.0,
     ) -> None:
         """`policy=None` means no rules at all, so every call is denied: access is something you configure."""
         self.policy = policy or Policy(rules=())
         self.shadow_policy = shadow_policy
         self.records: deque[Record] = deque(maxlen=10_000)
+        self.approvals = approvals or ApprovalStore()
+        self.limiter = limiter or Limiter()
+        self.approval_wait = approval_wait  # seconds a call may stay open waiting for a person; 0 = answer at once
+        self.redactor = redactor or Redactor()
+        for c in configs:  # the upstream credentials must never reach an agent, so they are known secrets
+            for value in c.headers.values():
+                self.redactor.add_secret(value)
+                self.redactor.add_secret(value.removeprefix("Bearer ").strip())
+            for value in c.env.values():
+                self.redactor.add_secret(value)
         names = [c.name for c in configs]
         if len(set(names)) != len(names):
             raise ValueError("upstream names must be unique")
@@ -109,30 +133,74 @@ class Gateway:
             return _error(f"unknown tool {params.name!r}")
         upstream, tool = parts
         user, agent = identity()
-        call = Call(user, agent, params.name, params.arguments or {})
+        arguments = params.arguments or {}
+        call = Call(user, agent, params.name, arguments)
         decision = self.policy.decide(call)
         shadow = self.shadow_policy.decide(call) if self.shadow_policy else None
-        self.records.append(
-            Record(
-                time=time.time(),
-                user=user,
-                agent=agent,
-                tool=params.name,
-                effect=decision.effect,
-                mode=decision.mode,
-                rule_id=decision.rule_id,
-                reason=decision.reason,
-                shadow_effect=shadow.effect if shadow else None,
-                shadow_rule_id=shadow.rule_id if shadow else None,
-            )
+        record = Record(
+            time=time.time(),
+            user=user,
+            agent=agent,
+            tool=params.name,
+            effect=decision.effect,
+            mode=decision.mode,
+            rule_id=decision.rule_id,
+            reason=decision.reason,
+            shadow_effect=shadow.effect if shadow else None,
+            shadow_rule_id=shadow.rule_id if shadow else None,
         )
+
+        def finish(outcome: str, result: types.CallToolResult, **changes: Any) -> types.CallToolResult:
+            self.records.append(replace(record, outcome=outcome, **changes))
+            return result
+
         if decision.effect == "deny":
-            return _error(f"denied: {decision.reason}")
+            return finish("denied", _error(f"denied: {decision.reason}"))
         if decision.effect == "approve":
-            return _error("approval required: this call is held until a person approves it")  # M4 replaces this
+            used = self.approvals.consume(user, agent, params.name, arguments)
+            if used is None:
+                pending = self.approvals.request(
+                    user, agent, params.name, arguments, self.redactor.json(dict(arguments))
+                )
+                if self.approval_wait > 0 and decision.mode == "enforce":
+                    await self.approvals.wait(pending, self.approval_wait)
+                    used = self.approvals.consume(user, agent, params.name, arguments)
+                if used is None:
+                    state = self.approvals.get(pending.id)
+                    if state is not None and state.state == "denied":
+                        return finish("denied", _error("denied: a person refused this call"), approval_id=pending.id)
+                    return finish(
+                        "held",
+                        _error(
+                            f"approval required: ask a person to approve request {pending.id}, then retry the same call"
+                        ),
+                        approval_id=pending.id,
+                    )
+            record = replace(record, approval_id=used.id)
         if decision.mode == "dry-run":
-            return _error(f"dry run: would be allowed by rule {decision.rule_id}; nothing was called")
-        return await self.upstreams[upstream].call_tool(tool, params.arguments)
+            return finish(
+                "dry-run", _error(f"dry run: would be allowed by rule {decision.rule_id}; nothing was called")
+            )
+        verdict = self.limiter.check(user, agent, params.name)
+        if not verdict.ok:
+            return finish("rate-limited", _error(f"{verdict.reason}; retry in {verdict.retry_after:.0f}s"))
+        before = self.redactor.total
+        clean_args = self.redactor.json(dict(arguments))
+        try:
+            result = await self.upstreams[upstream].call_tool(tool, clean_args)
+        except Exception as e:  # an upstream failure must not leak its internals or take the gateway down
+            return finish("upstream-error", _error(f"upstream {upstream} failed ({type(e).__name__})"))
+        result = self._clean_result(result)
+        return finish("forwarded", result, redactions=self.redactor.total - before)
+
+    def _clean_result(self, result: types.CallToolResult) -> types.CallToolResult:
+        content = []
+        for block in result.content:
+            if isinstance(block, types.TextContent):
+                block = block.model_copy(update={"text": self.redactor.text(block.text)})
+            content.append(block)
+        structured = self.redactor.json(result.structured_content) if result.structured_content is not None else None
+        return result.model_copy(update={"content": content, "structured_content": structured})
 
     def http_app(
         self,
