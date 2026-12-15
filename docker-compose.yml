@@ -1,0 +1,12 @@
+services:
+  gateway:
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080"   # MCP endpoint (no tokens: local demo; see README for --dev-auth)
+      - "127.0.0.1:8081:8081"   # admin UI
+    environment:
+      MCPGW_ADMIN_TOKEN: "${MCPGW_ADMIN_TOKEN:-change-me-to-16-chars-or-more}"
+    volumes:
+      - gw-data:/data
+volumes:
+  gw-data:

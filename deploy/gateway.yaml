@@ -1,0 +1,11 @@
+# Upstreams for the demo: two of the example servers run as child processes (stdio).
+upstreams:
+  - name: tickets
+    command: python
+    args: [-m, mcpgw.examples.servers, tickets]
+  - name: mail
+    command: python
+    args: [-m, mcpgw.examples.servers, mail]
+  - name: fetch
+    command: python
+    args: [-m, mcpgw.examples.servers, fetch]

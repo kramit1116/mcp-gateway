@@ -1,0 +1,23 @@
+# Deny by default. Read-only tools are allowed, mail needs a person, mail outside corp.test is refused.
+rules:
+  - id: fetch-pages
+    effect: allow
+    tools: ["fetch__fetch_url"]
+  - id: tickets
+    effect: allow
+    tools: ["tickets__*"]
+  - id: mail-outside-refused
+    effect: deny
+    tools: ["mail__send_mail"]
+    when: [{arg: to, regex: ".*@(?!corp\\.test$).*"}]
+    reason: mail may only go to corp.test
+  - id: mail-needs-a-person
+    effect: approve
+    tools: ["mail__send_mail"]
+  - id: mail-count
+    effect: allow
+    tools: ["mail__outbox_size"]
+rate_limits:
+  - scope: user
+    per_second: 5
+    burst: 20
