@@ -163,6 +163,13 @@ class Policy:
                 return mode
         return "enforce"
 
+    def may_use(self, user: str, agent: str, tool: str) -> bool:
+        """Whether the caller could ever be allowed to call the tool, ignoring arguments. Used to filter tools/list."""
+        glob_match = [r for r in self.rules if _glob(r.users, user) and _glob(r.agents, agent) and _glob(r.tools, tool)]
+        if any(r.effect == "deny" and not r.when for r in glob_match):
+            return False
+        return any(r.effect != "deny" for r in glob_match)
+
     def decide(self, call: Call, *, force_dry_run: bool = False) -> Decision:
         matched = [r for r in self.rules if r.matches(call)]
         mode = self.mode_for(call.agent)

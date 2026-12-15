@@ -7,6 +7,7 @@ from mcp.server import MCPServer
 from starlette.applications import Starlette
 
 from mcpgw.gateway import Gateway
+from mcpgw.policy.loader import allow_everything
 from mcpgw.upstream import UpstreamConfig
 
 from .conftest import serve
@@ -35,7 +36,7 @@ async def test_upstream_gets_gateway_credential_and_not_the_agent_header() -> No
     seen: list[str | None] = []
     async with serve(recording_upstream(seen)) as up_base:
         cfg = UpstreamConfig(name="rec", url=f"{up_base}/mcp", headers={"Authorization": "Bearer UPSTREAM-SECRET"})
-        async with serve(Gateway([cfg]).http_app()) as gw_base:
+        async with serve(Gateway([cfg], allow_everything()).http_app()) as gw_base:
             import httpx2
 
             agent = httpx2.AsyncClient(headers={"Authorization": "Bearer AGENT-TOKEN"})

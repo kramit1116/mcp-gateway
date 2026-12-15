@@ -17,6 +17,7 @@ from mcp.shared.auth import AuthorizationCodeResult, OAuthClientInformationFull,
 from mcpgw.auth.setup import DevAuth, authenticated_app, dev_auth
 from mcpgw.auth.tokens import Signer
 from mcpgw.gateway import Gateway
+from mcpgw.policy.loader import allow_everything
 from mcpgw.upstream import UpstreamConfig
 
 from .conftest import free_port, serve
@@ -41,7 +42,10 @@ class MemoryStorage:
 
 
 def echo_gateway() -> Gateway:
-    return Gateway([UpstreamConfig(name="echo", command=sys.executable, args=("-m", "mcpgw.examples.servers", "echo"))])
+    return Gateway(
+        [UpstreamConfig(name="echo", command=sys.executable, args=("-m", "mcpgw.examples.servers", "echo"))],
+        allow_everything(),
+    )
 
 
 def oauth_provider(base: str, storage: MemoryStorage) -> OAuthClientProvider:

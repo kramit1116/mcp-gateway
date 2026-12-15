@@ -13,6 +13,8 @@ from mcpgw.auth.setup import authenticated_app, dev_auth
 from mcpgw.config import load
 from mcpgw.credentials import CredentialStore
 from mcpgw.gateway import Gateway
+from mcpgw.policy.loader import allow_everything
+from mcpgw.policy.loader import load as load_policy
 
 
 async def serve_stdio(gateway: Gateway) -> None:
@@ -25,6 +27,9 @@ def main() -> None:
     ap.add_argument("--config", type=Path, required=True)
     ap.add_argument("--http", type=int, metavar="PORT", help="serve streamable HTTP on this port instead of stdio")
     ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--policy", type=Path, help="policy YAML; without one every call is denied")
+    ap.add_argument("--shadow-policy", type=Path, help="draft policy, evaluated and logged next to the live one")
+    ap.add_argument("--allow-all", action="store_true", help="local experiments only: allow every call")
     ap.add_argument("--credentials", type=Path, help="encrypted credential store; the key is in MCPGW_CREDENTIAL_KEY")
     ap.add_argument(
         "--dev-auth",
@@ -33,7 +38,11 @@ def main() -> None:
     )
     a = ap.parse_args()
     store = CredentialStore.from_environment(a.credentials) if a.credentials else None
-    gateway = Gateway(load(a.config, store=store))
+    if a.allow_all and a.policy:
+        ap.error("--allow-all and --policy exclude each other")
+    policy = allow_everything() if a.allow_all else load_policy(a.policy) if a.policy else None
+    shadow = load_policy(a.shadow_policy) if a.shadow_policy else None
+    gateway = Gateway(load(a.config, store=store), policy, shadow)
     if a.http is None:
         asyncio.run(serve_stdio(gateway))
     else:

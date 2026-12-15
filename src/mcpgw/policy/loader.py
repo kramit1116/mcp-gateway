@@ -71,3 +71,8 @@ def parse(data: dict[str, Any]) -> Policy:
 
 def load(path: Path) -> Policy:
     return parse(yaml.safe_load(path.read_text()) or {})
+
+
+def allow_everything() -> Policy:
+    """For tests and local experiments only. The command line needs an explicit flag to use it."""
+    return parse({"rules": [{"id": "allow-all", "effect": "allow"}]})

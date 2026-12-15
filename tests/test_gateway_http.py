@@ -3,6 +3,7 @@
 from mcp import Client
 
 from mcpgw.gateway import Gateway
+from mcpgw.policy.loader import allow_everything
 from mcpgw.upstream import UpstreamConfig
 
 from .conftest import example_http, serve
@@ -10,7 +11,7 @@ from .conftest import example_http, serve
 
 async def test_http_front_end_and_http_upstream_modern_and_legacy() -> None:
     async with example_http("echo") as upstream_url:
-        gw = Gateway([UpstreamConfig(name="echo", url=upstream_url)])
+        gw = Gateway([UpstreamConfig(name="echo", url=upstream_url)], allow_everything())
         async with serve(gw.http_app()) as base:
             async with Client(f"{base}/mcp") as modern:
                 assert modern.protocol_version == "2026-07-28"
