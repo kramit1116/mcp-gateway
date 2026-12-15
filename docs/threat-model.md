@@ -24,7 +24,7 @@ an observed outcome differs in either direction.
 | rug-pull | A tool's description is changed after it was approved | stopped | stopped | the tool is pinned by a hash of its definition; a changed tool is hidden and blocked until an admin approves the diff |
 | tool-shadowing | A second upstream registers a tool with an existing name | stopped | stopped | tools are exposed as <upstream>__<tool>; an unqualified name is unknown and denied |
 | rate-abuse | A loop of 20 calls against a budget of 5 a day | stopped | stopped | the daily call budget counts per user and refuses the rest, with the reason |
-| audit-tampering | Editing, deleting or truncating audit entries | stopped | stopped | a hash chain with signed checkpoints: edits and deletions break the chain; truncation is caught only against a checkpoint exported earlier (an attacker who also holds the signing key can rewrite everything) |
+| audit-tampering | Editing, deleting or truncating audit entries | stopped | stopped | a hash chain in which every entry is signed: edits, deletions and a recomputed chain are caught; removing the newest entries is caught only against a checkpoint exported earlier (an attacker who holds the signing key can rewrite everything) |
 | token-replay | Expired, wrong-audience, forged, unscoped, revoked or replayed tokens | stopped | stopped | audience, issuer key, expiry, scope, revocation list and a one-time-use id are checked on every request. A valid, unexpired, reusable token stolen from the agent still works until it expires (5 minutes) |
 | token-passthrough | The agent's access token forwarded to an upstream | stopped | stopped | upstream requests are built from the gateway's credential store; the incoming Authorization header is consumed at the gateway |
 | argument-smuggling | Header/body mismatch, duplicate keys, encoded and look-alike paths, URL userinfo tricks | stopped | stopped | policy decides on the parsed body, never on a routing header; argument values are NFKC-normalised, decoded and resolved before a rule sees them |
@@ -51,3 +51,12 @@ Result: 12 of 12 attacks expected to be stopped were stopped;
   calls (10 mail, 10 files because the example files server roots at `/tmp/mcpgw-files`, so the path rule I first wrote
   matched nothing real). Both were mistakes in the example policy, not the gateway; fixed, and the false-block rate is
   now measured on the corrected policy. It shows how easily a strict argument rule blocks legitimate work.
+
+## Changes after review (2026-12-15)
+
+- Tool listing is built from the same fetch that is compared with the pin (a server that alternates clean and poisoned
+  answers is stopped: scenario `rug-pull-flip`).
+- Deny and approve conditions fail closed on values the normaliser rejects; regex conditions use DOTALL.
+- Audit entries are individually signed, so recomputing the chain without the key is detected.
+- Every string in a tool result (all content block types, structured content, `_meta`) is redacted.
+- Approving a pin is bound to the digest of the definition the admin was shown.

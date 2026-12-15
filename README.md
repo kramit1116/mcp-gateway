@@ -62,22 +62,22 @@ Design, choices, rejected options and what failed: [docs/design.md](docs/design.
 
 All numbers come from commands in this repo; raw files are in `results/`.
 
-**Attack suite** (`python -m mcpgw.attacks`, `results/attacks.json`): 14 scenarios, each with an expected outcome decided
-beforehand. 12 attacks are stopped, 2 are documented as not stopped (injected text still reaches the model; data can leave
+**Attack suite** (`python -m mcpgw.attacks`, `results/attacks.json`): 15 scenarios, each with an expected outcome decided
+beforehand. 13 attacks are stopped, 2 are documented as not stopped (injected text still reaches the model; data can leave
 through an allowed channel such as a ticket). 0 of 100 ordinary calls were blocked by the suite's policy. The "agent" is a
 script that obeys any instruction, so this shows what the gateway does when the agent obeys, not how often a real model
 does. The first benign run blocked 20 of 100 because of two mistakes in my example policy; the threat model says so.
 
 **Added latency and throughput** (`python benchmarks/latency.py`, `results/latency.json`, 4 CPUs, Python 3.13, client,
-gateway and upstream on one machine): echo call, 300 sequential calls. Direct p50 2.0 ms, p99 4.0 ms; through the gateway
-p50 8.1 ms, p99 12.5 ms (about 6 ms added at p50). With 8 concurrent clients for 8 s: 984 calls/s direct, 154 calls/s
-through the gateway. The gateway is Python and writes two audit entries (two SQLite transactions) per call; I did not
+gateway and upstream on one machine): echo call, 300 sequential calls. Direct p50 2.1 ms, p99 4.2 ms; through the gateway
+p50 8.5 ms, p99 15.1 ms (about 6 ms added at p50). With 8 concurrent clients for 8 s: 805 calls/s direct, 151 calls/s
+through the gateway. Each result file records date, commit and platform; direct numbers vary by up to 30% between runs here. The gateway is Python and writes two audit entries (two SQLite transactions) per call; I did not
 profile it further. Numbers include the cost of the load client sharing the machine.
 
 ## Tests
 
 ```
-make check        # ruff, mypy --strict, pytest (174 tests: unit, SDK client end to end, OAuth, attack suite)
+make check        # ruff, mypy --strict, pytest (190 tests: unit, SDK client end to end, OAuth, attack suite)
 CHROMIUM=<chrome> python e2e/ui_check.py --shots docs/img    # admin UI in a real browser, 390/820/1440 px
 ```
 
@@ -87,8 +87,20 @@ CI (`.github/workflows/ci.yml`) runs the same checks and builds the compose stac
 
 - One gateway instance. Approvals, rate-limit counters and one-time-token ids are in memory and are lost on restart.
 - One shared admin token; the approver is recorded as `admin`, not a person.
-- A stolen reusable token works until it expires (5 minutes). Audit truncation is detectable only against a checkpoint
-  exported earlier; someone holding the signing key can rewrite the log.
+- A stolen reusable token works until it expires (5 minutes).
+- Audit guarantee, exactly: every entry is signed with an Ed25519 key, and `mcpgw-audit` reports any entry that is
+  edited, inserted, reordered or has no valid signature, even when the chain hashes were recomputed. It does NOT detect
+  removal of the newest entries unless you compare with a checkpoint exported earlier
+  (`mcpgw-audit --export-checkpoint audit.db`, then `--checkpoint file` when verifying), and someone who holds the
+  signing key can forge anything. Keep the key outside `--data-dir` (`--audit-key`); by default it sits next to the log.
+- Tool pinning compares the definition in the listing that is shown with the approved one; a server can still change a
+  definition between the listing and the call, which changes only what the tool does, not what the agent was shown.
+- Only tools are proxied: resources, prompts and sampling are not.
+- `--dev-auth` is a development server: anyone who can reach the port can register a client and get a token for a
+  fixed user. Do not expose it.
+- Policy conditions fail closed for `deny` and `approve` rules: an argument the normaliser rejects (bad port,
+  backslash, over-encoded path) or of the wrong type counts as matching. For `allow` rules it counts as not matching.
+- Logs are JSON lines on stderr (`call`, `pin`, `audit-failure`, `token-rejected`); arguments are never logged.
 - No `$user` placeholder in rules, so per-user argument rules need one rule per user.
 - Redaction covers exact secrets, known key formats and high-entropy strings; other secrets pass.
 - The audit store is SQLite, not Postgres (design section 10). Key rotation for token issuers is a config change.

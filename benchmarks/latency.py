@@ -107,6 +107,7 @@ async def main_async(a: argparse.Namespace) -> dict:
         "environment": {
             "python": platform.python_version(), "platform": platform.platform(),
             "cpus": __import__("os").cpu_count(), "date": time.strftime("%Y-%m-%d"),
+            "commit": subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip(),
             "note": "client, gateway and upstream share one machine, so numbers include client cost",
         },
     }  # fmt: skip
@@ -119,6 +120,7 @@ def main() -> None:
     ap.add_argument("--seconds", type=float, default=8)
     ap.add_argument("--out", default="results/latency.json")
     a = ap.parse_args()
+    __import__("logging").getLogger("mcpgw").setLevel("WARNING")  # keep the report readable
     r = asyncio.run(main_async(a))
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(r, indent=2))

@@ -70,3 +70,7 @@
 ## Known problems
 - Image never built in the session; TS client test skipped locally.
 - CI green on claude/ci (run 49455008370, at 06f9f5a): lint, mypy, tests incl. TypeScript client, attack suite, docker compose up.
+
+## Fix round 1 (review 298fa32)
+- Findings 1-8 fixed with regression tests (flip server, audit rewrite, fail-closed deny, all block types redacted, digest-bound pin approval, JSON logs, upstream names, dry run/approval/rate limit order, compose token). Finding 9: results carry date and commit; progress and test count corrected (190 tests).
+- M7 and M8 are done; nothing is open here.
