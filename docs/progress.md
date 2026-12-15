@@ -42,16 +42,19 @@
   docs/design.md section 10). CLI: `--data-dir` (audit.db, audit.key, audit.pub, pins.json), `--trust-first-sync`.
   Unknown tool names are logged and denied.
 
+- M6 done: `mcpgw.admin` (Starlette + Jinja2, no htmx: plain forms and a 40-line EventSource script, so nothing is vendored). Own port
+  (`--admin-port`, token in `MCPGW_ADMIN_TOKEN`, at least 16 chars, constant-time compare, HttpOnly SameSite=Strict cookie holding a keyed hash,
+  CSRF value on every form). Screens: calls (live SSE), approvals, policy tester, tool pins with diff. `/healthz`, `/readyz`, `/metrics`.
+  `Gateway.call_count` added for the live feed. `tests/test_admin.py` (10 tests) and `e2e/ui_check.py` (real server, Chromium: approve, deny,
+  tester, no horizontal scroll at 390/820/1440, keyboard-only approval; screenshots in docs/img). 182 tests pass.
+  Run the browser check: `CHROMIUM=<chrome binary> python e2e/ui_check.py --shots docs/img` (needs `pip install playwright`).
+  Limits to put in the README: one shared admin token, no per-person identity in approvals (`decided_by` is always "admin"), approvals in memory.
+
 ## Next
-- M6: admin UI (Starlette + Jinja2 + HTMX, served on a separate path/port with its own auth - use a static admin token from the
-  environment, `MCPGW_ADMIN_TOKEN`, compared in constant time; say so). Screens: live calls (SSE from `gateway.records`/audit),
-  approvals (approve/deny; approvals made through `gateway.approvals.decide`), policy tester (`gateway.test_policy`), tool pins with
-  diff (`pins.pending()`, `pins.diff`, approve). Needs jinja2 + htmx file vendored (no CDN at runtime; htmx is a single file under
-  static/ with its licence). Design: restrained palette, one type scale, empty/loading/error states, 390/820/1440 px, keyboard.
-  Playwright (preinstalled chromium, `require('playwright')`; for Python check `pip list | grep playwright`) test: approve a held call and
-  see it complete; screenshots into docs/img for README. Also `/healthz`, `/readyz` (upstreams reachable, audit writable) and
-  `/metrics` (M8 may extend).
-- Then M7.. as in docs/design.md section 9.
+- M7: attack suite (prompt injection through tool output, confused deputy, token replay, argument smuggling), benign workload for the false-block rate,
+  `docs/threat-model.md`, `results/attacks.json`. See docs/design.md sections on M7.
+- M8: compose, metrics for redaction hits, latency/throughput benchmarks, README with diagram, CI on `claude/ci`.
 
 ## Known problems
-- modelcontextprotocol.io is blocked in the build session; spec facts were taken from the official SDK package (mcp 2.3.0). Re-check against the spec text in the SDK repositories at M1.
+- modelcontextprotocol.io is blocked in the build session; spec facts were taken from the official SDK package (mcp 2.3.0).
+- The admin metrics endpoint is minimal (calls by outcome, pending approvals and pins); M8 extends it.
