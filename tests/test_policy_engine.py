@@ -153,3 +153,48 @@ def test_limits_section_is_parsed_and_checked() -> None:
     assert lim.budgets[0].calls_per_day == 5
     with pytest.raises(ValueError):
         parse_limits({"rate_limits": [{"scope": "planet", "per_second": 1}]})
+
+
+# Finding 3: restricting rules must not be escaped by values the normaliser rejects.
+import pytest as _pytest
+
+from mcpgw.policy.engine import Call as _Call
+from mcpgw.policy.engine import Condition as _Cond
+from mcpgw.policy.engine import Policy as _Policy
+from mcpgw.policy.engine import Rule as _Rule
+
+
+@_pytest.mark.parametrize(
+    "url", ["https://evil.test/x", "https://evil.test/a\\b", "https://evil.test:99999/x", 5]
+)
+def test_block_list_still_denies_strange_urls(url: object) -> None:
+    policy = _Policy(
+        rules=(
+            _Rule("allow-fetch", "allow", tools=("fetch__fetch_url",)),
+            _Rule("block", "deny", tools=("fetch__fetch_url",), when=(_Cond("url", "url_host_in", ["evil.test"]),)),
+        )
+    )
+    assert policy.decide(_Call("u", "a", "fetch__fetch_url", {"url": url})).effect == "deny"
+
+
+def test_path_deny_survives_over_encoded_paths() -> None:
+    policy = _Policy(
+        rules=(
+            _Rule("allow", "allow", tools=("files__read_file",)),
+            _Rule("deny", "deny", tools=("files__read_file",), when=(_Cond("path", "path_under", "/srv/secret"),)),
+        )
+    )
+    d = policy.decide(_Call("u", "a", "files__read_file", {"path": "/srv/secret/key%2525252e"}))
+    assert d.effect == "deny"
+
+
+def test_deny_regex_matches_across_newlines() -> None:
+    policy = _Policy(
+        rules=(_Rule("d", "deny", when=(_Cond("to", "regex", r"[^@]+@(?!corp\.test$).*"),)),)
+    )
+    assert policy.decide(_Call("u", "a", "mail__send", {"to": "x@corp.test\ny@evil.test"})).effect == "deny"
+
+
+def test_allow_rule_does_not_match_strange_values() -> None:
+    policy = _Policy(rules=(_Rule("a", "allow", when=(_Cond("url", "url_host_in", ["ok.test"]),)),))
+    assert policy.decide(_Call("u", "a", "t", {"url": "https://ok.test:99999/"})).effect == "deny"

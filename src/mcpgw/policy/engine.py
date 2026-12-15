@@ -10,7 +10,7 @@ from __future__ import annotations
 import fnmatch
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from mcpgw.policy import normalize
@@ -27,6 +27,7 @@ class Condition:
     arg: str
     op: str
     value: Any
+    fail_closed: bool = False  # set by the rule: True for deny and approve rules
 
     OPS = frozenset(
         {
@@ -61,7 +62,7 @@ class Condition:
         try:
             return self._test(value)
         except normalize.Suspicious:
-            return False
+            return self.fail_closed  # a value too strange to check: a restricting rule applies, an allow rule does not
 
     def _test(self, value: Any) -> bool:
         op = self.op
@@ -73,14 +74,14 @@ class Condition:
             return bool(value in self.value)
         if op in ("min", "max"):
             if isinstance(value, bool) or not isinstance(value, (int, float)):
-                return False
+                raise normalize.Suspicious("not a number")
             return bool(value >= self.value if op == "min" else value <= self.value)
         if not isinstance(value, str):
-            return False
+            raise normalize.Suspicious("not a string")
         if op == "max_length":
             return bool(len(value) <= self.value)
         if op == "regex":
-            return re.fullmatch(self.value, normalize.text(value)) is not None
+            return re.fullmatch(self.value, normalize.text(value), re.DOTALL) is not None
         if op == "path_under":
             return any(normalize.is_under(value, prefix) for prefix in _as_list(self.value))
         parsed = normalize.url(value)
@@ -116,6 +117,12 @@ class Rule:
     tools: tuple[str, ...] = ("*",)
     when: tuple[Condition, ...] = ()
     reason: str = ""
+
+    def __post_init__(self) -> None:
+        if self.effect != "allow":  # deny and approve rules must not be escaped by an argument the checks cannot read
+            object.__setattr__(
+                self, "when", tuple(c if c.fail_closed else replace(c, fail_closed=True) for c in self.when)
+            )
 
     def matches(self, call: Call) -> bool:
         return (
