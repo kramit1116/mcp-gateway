@@ -18,14 +18,20 @@
   (`dev_auth`, `authenticated_app`), `mcpgw.credentials` (AES-GCM store, name bound as AAD), config `credential:` refs,
   CLI `--credentials --dev-auth`. Tests: SDK OAuth client full flow, 401 cases, metadata, refresh rotation, credential isolation.
 
+- M3 done: `mcpgw.policy` (normalize.py, engine.py, loader.py). `Gateway(configs, policy, shadow_policy)`: no policy = deny all;
+  `identity()` from the token (subject, client_id) or LOCAL; tools/list filtered by `Policy.may_use`; `Record` ring buffer
+  `gateway.records` (replaced by the audit chain in M5); `approve` effect currently returns an error (M4 replaces it);
+  `test_policy()` is the policy tester (HTTP route comes with the admin UI). CLI: `--policy --shadow-policy --allow-all`.
+  Not yet done from M3's check: smuggling tests at the HTTP layer (header/body mismatch, duplicate JSON keys) - the SDK rejects
+  duplicated routing headers itself; add explicit tests in the M7 attack suite and record what the SDK does vs what we add.
+
 ## Next
-- M3: policy engine (`mcpgw/policy/`): YAML rules (allow/deny/approve; users, agents, tools globs; argument conditions on JSON
-  paths: equals, in, regex, range, url host allowlist, path prefix after normalisation, max length), NFKC/`..`/URL normalisation,
-  deny wins, no match = deny, modes enforce/dry-run/shadow, policy tester API. Hook point: `Gateway._call_tool` (user =
-  `ctx.request` auth subject, agent = client_id; see `mcp.server.auth.middleware.auth_context.get_access_token`). Also reject
-  header/body mismatch (`Mcp-Name`) and duplicate JSON keys before policy (check what the SDK already does at the HTTP layer).
-  tools/list should also be filtered by policy. Without auth (stdio / no-auth http) use a fixed local identity.
-- Then M4.. as in docs/design.md section 9.
+- M4: approvals (bound to user+agent+tool+sha256 of canonical args, single use, expiry; modern era: tool error naming the pending
+  id, retry after approval; legacy era can use the same flow), rate limits (token bucket per user/agent/tool), daily budgets,
+  redaction both ways (exact upstream secrets, key-format regexes, high-entropy tokens) applied to requests, responses and records.
+  Put them in `mcpgw/approvals.py`, `mcpgw/limits.py`, `mcpgw/redact.py`; hook in `Gateway._call_tool` in the order
+  policy -> approval -> dry-run -> rate/budget -> redact request -> forward -> redact response.
+- Then M5.. as in docs/design.md section 9.
 
 ## Known problems
 - modelcontextprotocol.io is blocked in the build session; spec facts were taken from the official SDK package (mcp 2.3.0). Re-check against the spec text in the SDK repositories at M1.
