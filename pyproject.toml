@@ -9,6 +9,10 @@ dependencies = ["mcp==2.3.0", "pyyaml>=6", "pyjwt[crypto]>=2.8", "starlette>=0.4
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.6", "mypy>=1.11", "types-pyyaml"]
 
+[project.scripts]
+mcpgw = "mcpgw.__main__:main"
+mcpgw-audit = "mcpgw.audit:main"
+
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"

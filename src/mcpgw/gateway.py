@@ -14,6 +14,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 import mcp_types as types
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from mcp.server import ServerRequestContext
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import OAuthAuthorizationServerProvider, TokenVerifier
@@ -22,6 +23,7 @@ from mcp.server.lowlevel import Server
 from starlette.applications import Starlette
 
 from mcpgw.approvals import ApprovalStore
+from mcpgw.audit import AuditError, AuditLog
 from mcpgw.limits import Limiter
 from mcpgw.pins import PinStore
 from mcpgw.policy.engine import Call, Decision, Policy
@@ -72,6 +74,7 @@ class Gateway:
         pins: PinStore | None = None,
         pin_ttl: float = 10.0,
         trust_first_sync: bool = False,
+        audit: AuditLog | None = None,
     ) -> None:
         """`policy=None` means no rules at all, so every call is denied: access is something you configure."""
         self.policy = policy or Policy(rules=())
@@ -81,7 +84,10 @@ class Gateway:
         self.limiter = limiter or Limiter()
         self.approval_wait = approval_wait  # seconds a call may stay open waiting for a person; 0 = answer at once
         self.redactor = redactor or Redactor()
+        # Without a configured log the gateway still audits, into memory with a throwaway key (tests, experiments).
+        self.audit = audit or AuditLog(":memory:", Ed25519PrivateKey.generate())
         self.pins = pins or PinStore()
+        self.degraded = False  # set when the audit log failed; /readyz reports it
         self.pin_events: deque[tuple[str, str]] = deque(
             maxlen=1000
         )  # (tool, "new" | "changed" | "gone") as they were seen
@@ -179,9 +185,44 @@ class Gateway:
             shadow_rule_id=shadow.rule_id if shadow else None,
         )
 
+        started = time.monotonic()
+        before = self.redactor.total
+        shown_args = self.redactor.json(dict(arguments))  # what the audit log keeps: never the raw secrets
+
         def finish(outcome: str, result: types.CallToolResult, **changes: Any) -> types.CallToolResult:
-            self.records.append(replace(record, outcome=outcome, **changes))
+            done = replace(record, outcome=outcome, **changes)
+            self.records.append(done)
+            try:
+                self.audit.append(
+                    "outcome",
+                    {
+                        "request": request_seq,
+                        "outcome": outcome,
+                        "approval_id": done.approval_id,
+                        "redactions": done.redactions,
+                        "ms": round((time.monotonic() - started) * 1000, 2),
+                    },
+                )
+            except AuditError:
+                self.degraded = True  # the call already ran; from now on no call is accepted until the log works
             return result
+
+        try:  # log before acting: no entry, no call
+            request_seq = self.audit.append(
+                "decision",
+                {
+                    "user": user, "agent": agent, "tool": params.name, "arguments": shown_args,
+                    "effect": decision.effect, "mode": decision.mode, "rule": decision.rule_id,
+                    "reason": decision.reason,
+                    "matched": list(decision.matched), "shadow": shadow.effect if shadow else None,
+                    "shadow_rule": shadow.rule_id if shadow else None,
+                },
+            )  # fmt: skip
+        except AuditError:
+            self.degraded = True
+            return _error("refused: the audit log is not available")
+        if self.degraded:
+            return _error("refused: the audit log is not available")
 
         if decision.effect == "deny":
             return finish("denied", _error(f"denied: {decision.reason}"))
@@ -219,8 +260,7 @@ class Gateway:
         verdict = self.limiter.check(user, agent, params.name)
         if not verdict.ok:
             return finish("rate-limited", _error(f"{verdict.reason}; retry in {verdict.retry_after:.0f}s"))
-        before = self.redactor.total
-        clean_args = self.redactor.json(dict(arguments))
+        clean_args = shown_args
         try:
             result = await self.upstreams[upstream].call_tool(tool, clean_args)
         except Exception as e:  # an upstream failure must not leak its internals or take the gateway down
