@@ -20,6 +20,7 @@ from typing import Any
 
 import yaml
 
+from mcpgw.limits import Budget, Limiter, RateLimit
 from mcpgw.policy.engine import Condition, Policy, Rule
 
 _RULE_KEYS = {"id", "effect", "users", "agents", "tools", "when", "reason"}
@@ -76,3 +77,34 @@ def load(path: Path) -> Policy:
 def allow_everything() -> Policy:
     """For tests and local experiments only. The command line needs an explicit flag to use it."""
     return parse({"rules": [{"id": "allow-all", "effect": "allow"}]})
+
+
+def parse_limits(data: dict[str, Any]) -> Limiter:
+    """`rate_limits: [{scope: user, per_second: 5, burst: 10, tools: ["mail__*"]}]` and
+    `budgets: [{tools: ["mail__*"], calls_per_day: 20, units_per_day: 100, cost_per_call: 1}]`."""
+    rates = tuple(
+        RateLimit(
+            scope=r["scope"],
+            per_second=float(r["per_second"]),
+            burst=float(r.get("burst", r["per_second"])),
+            tools=_strs(r.get("tools"), ("*",)),
+        )
+        for r in data.get("rate_limits") or []
+    )
+    for r in rates:
+        if r.scope not in ("user", "agent", "tool", "user+tool") or r.per_second <= 0 or r.burst < 1:
+            raise ValueError(f"bad rate limit {r}")
+    budgets = tuple(
+        Budget(
+            tools=_strs(b.get("tools"), ("*",)),
+            calls_per_day=b.get("calls_per_day"),
+            units_per_day=b.get("units_per_day"),
+            cost_per_call=float(b.get("cost_per_call", 1)),
+        )
+        for b in data.get("budgets") or []
+    )
+    return Limiter(rate_limits=rates, budgets=budgets)
+
+
+def load_limits(path: Path) -> Limiter:
+    return parse_limits(yaml.safe_load(path.read_text()) or {})

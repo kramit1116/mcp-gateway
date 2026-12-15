@@ -13,7 +13,7 @@ from mcpgw.auth.setup import authenticated_app, dev_auth
 from mcpgw.config import load
 from mcpgw.credentials import CredentialStore
 from mcpgw.gateway import Gateway
-from mcpgw.policy.loader import allow_everything
+from mcpgw.policy.loader import allow_everything, load_limits
 from mcpgw.policy.loader import load as load_policy
 
 
@@ -29,6 +29,9 @@ def main() -> None:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--policy", type=Path, help="policy YAML; without one every call is denied")
     ap.add_argument("--shadow-policy", type=Path, help="draft policy, evaluated and logged next to the live one")
+    ap.add_argument(
+        "--approval-wait", type=float, default=0.0, help="seconds a call waits for a person (0: answer at once)"
+    )
     ap.add_argument("--allow-all", action="store_true", help="local experiments only: allow every call")
     ap.add_argument("--credentials", type=Path, help="encrypted credential store; the key is in MCPGW_CREDENTIAL_KEY")
     ap.add_argument(
@@ -42,7 +45,8 @@ def main() -> None:
         ap.error("--allow-all and --policy exclude each other")
     policy = allow_everything() if a.allow_all else load_policy(a.policy) if a.policy else None
     shadow = load_policy(a.shadow_policy) if a.shadow_policy else None
-    gateway = Gateway(load(a.config, store=store), policy, shadow)
+    limiter = load_limits(a.policy) if a.policy else None  # limits live in the same file as the rules
+    gateway = Gateway(load(a.config, store=store), policy, shadow, limiter=limiter, approval_wait=a.approval_wait)
     if a.http is None:
         asyncio.run(serve_stdio(gateway))
     else:

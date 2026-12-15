@@ -138,3 +138,18 @@ def test_dry_run_decides_but_does_not_run() -> None:
 def test_loader_rejects_mistakes(bad: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
         parse(bad)
+
+
+def test_limits_section_is_parsed_and_checked() -> None:
+    from mcpgw.policy.loader import parse_limits
+
+    lim = parse_limits(
+        {
+            "rate_limits": [{"scope": "user", "per_second": 2, "tools": "mail__*"}],
+            "budgets": [{"tools": ["mail__*"], "calls_per_day": 5}],
+        }
+    )
+    assert lim.rate_limits[0].burst == 2 and lim.rate_limits[0].tools == ("mail__*",)
+    assert lim.budgets[0].calls_per_day == 5
+    with pytest.raises(ValueError):
+        parse_limits({"rate_limits": [{"scope": "planet", "per_second": 1}]})
