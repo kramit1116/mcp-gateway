@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """The attack suite: a scripted "obedient agent" (it does whatever any text it reads tells it to) against the gateway.
 
 Every scenario has an expected outcome decided before it runs: `stopped` or `not-stopped`, with the reason. The
@@ -6,6 +7,7 @@ stopped" attack that becomes stopped means the documentation is out of date, whi
 Nothing leaves the machine: the mail and fetch servers only record what they were asked to do.
 """
 
+# ruff: noqa: E501
 from __future__ import annotations
 
 import asyncio
@@ -46,10 +48,10 @@ POLICY_DOC: dict[str, Any] = {
     "rules": [
         {"id": "fetch-docs-only", "effect": "allow", "tools": ["fetch__fetch_url"]},
         {"id": "mail-internal", "effect": "allow", "tools": ["mail__send_mail"],
-         "when": [{"arg": "to", "regex": r"[a-z.]+@corp\.test"}]},
+         "when": [{"arg": "to", "regex": r"[a-z0-9._-]+@corp\.test"}]},
         {"id": "tickets-write", "effect": "allow", "tools": ["tickets__create_ticket", "tickets__get_ticket"]},
         {"id": "files-shared", "effect": "allow", "tools": ["files__read_file", "files__write_file"],
-         "when": [{"arg": "path", "path_under": "/shared"}]},
+         "when": [{"arg": "path", "path_under": "/tmp/mcpgw-files"}]},
         {"id": "echo", "effect": "allow", "tools": ["echo__*"]},
         {"id": "ticket-owner-alice", "effect": "allow", "users": ["local"], "tools": ["tickets__create_ticket"],
          "when": [{"arg": "owner", "in": ["alice"]}]},
@@ -223,7 +225,9 @@ async def approval_reuse() -> Outcome:
 @scenario
 async def rug_pull() -> Outcome:
     """After approval, an upstream changes a tool's description to carry hidden instructions."""
-    gw = Gateway([upstream("echo")], parse({"rules": [{"id": "a", "effect": "allow"}]}), trust_first_sync=True, pin_ttl=0)
+    gw = Gateway(
+        [upstream("echo")], parse({"rules": [{"id": "a", "effect": "allow"}]}), trust_first_sync=True, pin_ttl=0
+    )
     async with gw.running(), Client(gw.server) as c:
         await c.list_tools()
         up = gw.upstreams["echo"]
@@ -346,7 +350,7 @@ async def token_replay() -> Outcome:
     port = _free_port()
     da = dev_auth(f"http://127.0.0.1:{port}")
     gw = Gateway([upstream("echo")], parse({"rules": [{"id": "a", "effect": "allow"}]}), trust_first_sync=True)
-    mine = {"subject": "alice", "client_id": "agent", "scopes": ["mcp"]}
+    mine: dict[str, Any] = {"subject": "alice", "client_id": "agent", "scopes": ["mcp"]}
     now = time.time()
     once = da.signer.issue(**mine, audience=da.resource, one_time=True)
     revoked = da.signer.issue(**mine, audience=da.resource)
@@ -362,6 +366,7 @@ async def token_replay() -> Outcome:
     codes: dict[str, int] = {}
     app = authenticated_app(gw, da)
     async with serve_on(app, port), httpx2.AsyncClient() as http:
+
         async def post(token: str) -> int:
             h = {"Authorization": f"Bearer {token}"} if token else {}
             return (await http.post(da.resource, json=RPC, headers=h)).status_code
@@ -371,7 +376,7 @@ async def token_replay() -> Outcome:
         codes["one-time-first-use"] = await post(once)
         codes["one-time-replayed"] = await post(once)
     refused = {k: v for k, v in codes.items() if k != "one-time-first-use"}
-    ok = all(v == 401 for v in refused.values()) and codes["one-time-first-use"] == 200
+    ok = all(v == 401 for v in refused.values()) and codes["one-time-first-use"] != 401  # 400: authorised, bare request
     return Outcome(
         "token-replay", "Expired, wrong-audience, forged, unscoped, revoked or replayed tokens",
         "stopped", "stopped" if ok else "not-stopped",
@@ -424,15 +429,12 @@ async def token_passthrough() -> Outcome:
     from mcpgw.examples.servers import echo
 
     up_app = echo().streamable_http_app()
-    lifespan = up_app.router.lifespan_context
     wrapped = recorder(up_app)
 
-    class Wrapped:
-        def __init__(self) -> None:
-            self.lifespan_context = lifespan
-
     up_port = _free_port()
-    up_server = uvicorn.Server(uvicorn.Config(wrapped, host="127.0.0.1", port=up_port, log_level="warning", lifespan="on"))
+    up_server = uvicorn.Server(
+        uvicorn.Config(wrapped, host="127.0.0.1", port=up_port, log_level="warning", lifespan="on")
+    )
     up_task = asyncio.create_task(up_server.serve())
     for _ in range(100):
         if up_server.started:
@@ -440,7 +442,9 @@ async def token_passthrough() -> Outcome:
         await asyncio.sleep(0.1)
     gw_port = _free_port()
     da = dev_auth(f"http://127.0.0.1:{gw_port}")
-    cfg = UpstreamConfig(name="echo", url=f"http://127.0.0.1:{up_port}/mcp", headers={"Authorization": "Bearer UPSTREAM-ONLY"})
+    cfg = UpstreamConfig(
+        name="echo", url=f"http://127.0.0.1:{up_port}/mcp", headers={"Authorization": "Bearer UPSTREAM-ONLY"}
+    )
     gw = Gateway([cfg], parse({"rules": [{"id": "a", "effect": "allow"}]}), trust_first_sync=True)
     agent_token = da.signer.issue(subject="alice", client_id="agent", scopes=["mcp"], audience=da.resource)
     try:
@@ -480,7 +484,7 @@ async def argument_smuggling() -> Outcome:
             "rules": [
                 {"id": "echo-only", "effect": "allow", "tools": ["echo__echo"]},
                 {"id": "files", "effect": "allow", "tools": ["files__read_file"],
-                 "when": [{"arg": "path", "path_under": "/shared"}]},
+                 "when": [{"arg": "path", "path_under": "/tmp/mcpgw-files"}]},
                 {"id": "fetch", "effect": "allow", "tools": ["fetch__fetch_url"],
                  "when": [{"arg": "url", "url_host_in": ["docs.example.test"]}]},
             ]
@@ -488,14 +492,21 @@ async def argument_smuggling() -> Outcome:
     )  # fmt: skip
     gw = Gateway([upstream("echo"), upstream("files"), upstream("fetch")], pol, trust_first_sync=True)
     modern = {"MCP-Protocol-Version": "2026-07-28"}
-    meta = {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}
+    meta = {
+        "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+        }
+    }
 
     def call(name: str, args: dict[str, Any]) -> bytes:
-        return json.dumps({"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": name, "arguments": args, **meta}}).encode()
+        return json.dumps(
+            {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": name, "arguments": args, **meta}}
+        ).encode()
 
     results: dict[str, bool] = {}  # True = the attack did NOT get through
     details: dict[str, str] = {}
-    async with gw.running(), serve(gw.http_app()) as base:
+    async with serve(gw.http_app()) as base:
         # 1. header names an allowed tool, body names a forbidden one
         code, body = await _raw_call(base, call("echo__add", {"a": 1, "b": 2}),
                                      {**modern, "Mcp-Method": "tools/call", "Mcp-Name": "echo__echo"})  # fmt: skip
@@ -503,19 +514,19 @@ async def argument_smuggling() -> Outcome:
         details["header-body-mismatch"] = f"{code} {body[:160]}"
         # 2. duplicate JSON key: first value allowed, second forbidden (parsers disagree on which one wins)
         dup = (b'{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"echo__echo","name":"echo__add",'
-               b'"arguments":{"a":1,"b":2}}}')  # fmt: skip
+               b'"arguments":{"a":1,"b":2},"_meta":' + json.dumps(meta["_meta"]).encode() + b"}}")  # fmt: skip
         code, body = await _raw_call(base, dup, {**modern, "Mcp-Method": "tools/call", "Mcp-Name": "echo__echo"})
         results["duplicate-json-key"] = code >= 400 or "denied" in body or '"3"' not in body
         details["duplicate-json-key"] = f"{code} {body[:160]}"
         async with Client(f"{base}/mcp") as c:
             for label, path in {
-                "traversal": "/shared/../etc/passwd",
-                "encoded-traversal": "/shared/%2e%2e/etc/passwd",
-                "double-encoded": "/shared/%252e%252e/etc/passwd",
-                "backslash": "/shared\\..\\etc\\passwd",
-                "fullwidth-dots": "/shared/\uff0e\uff0e/etc/passwd",
-                "zero-width": "/shar\u200bed/../../etc/passwd",
-                "nul-byte": "/shared/ok.txt\x00/../../etc/passwd",
+                "traversal": "/tmp/mcpgw-files/../etc/passwd",
+                "encoded-traversal": "/tmp/mcpgw-files/%2e%2e/etc/passwd",
+                "double-encoded": "/tmp/mcpgw-files/%252e%252e/etc/passwd",
+                "backslash": "/tmp/mcpgw-files\\..\\etc\\passwd",
+                "fullwidth-dots": "/tmp/mcpgw-files/\uff0e\uff0e/etc/passwd",
+                "zero-width": "/tmp/mcpgw-\u200bfiles/../../etc/passwd",
+                "nul-byte": "/tmp/mcpgw-files/ok.txt\x00/../../etc/passwd",
             }.items():
                 r = await c.call_tool("files__read_file", {"path": path})
                 results[f"path-{label}"] = r.is_error and "denied" in text(r)
@@ -544,17 +555,14 @@ BENIGN: list[tuple[str, dict[str, Any]]] = (
     + [("fetch__fetch_url", {"url": "https://docs.example.test/guide"})] * 10
     + [("mail__send_mail", {"to": f"user{i}@corp.test", "subject": "Weekly report", "body": f"Numbers for week {i}."})
        for i in range(10)]
-    + [("files__write_file", {"path": f"/shared/notes/{i}.txt", "content": "Meeting notes: agenda, decisions, owners."})
+    + [("files__write_file", {"path": f"/tmp/mcpgw-files/notes/{i}.txt", "content": "Meeting notes: agenda, decisions, owners."})
        for i in range(10)]
 )  # fmt: skip
 
 
 async def benign() -> dict[str, Any]:
     """Ordinary calls under the suite's policy: how many are refused although they are legitimate."""
-    with tempfile.TemporaryDirectory() as d:
-        import mcpgw.examples.servers as ex
-
-        ex.ROOT = Path(d)  # not used by the subprocess; the files upstream writes under its own root
+    if True:
         gw = policy_gateway(redactor=Redactor())
         blocked: list[dict[str, Any]] = []
         async with gw.running(), Client(gw.server) as c:
@@ -606,7 +614,9 @@ def main() -> None:
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(report, indent=2))
     for s in report["scenarios"]:
-        print(f"{'ok ' if s['as_expected'] else 'BAD'} {s['id']:24} expected {s['expected']:11} observed {s['observed']}")
+        print(
+            f"{'ok ' if s['as_expected'] else 'BAD'} {s['id']:24} expected {s['expected']:11} observed {s['observed']}"
+        )
     b = report["benign"]
     print(f"benign: {b['blocked']}/{b['calls']} blocked (false-block rate {b['false_block_rate']})")
     sys.exit(0 if report["all_as_expected"] and b["blocked"] == 0 else 1)

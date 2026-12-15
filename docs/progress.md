@@ -58,3 +58,8 @@
 ## Known problems
 - modelcontextprotocol.io is blocked in the build session; spec facts were taken from the official SDK package (mcp 2.3.0).
 - The admin metrics endpoint is minimal (calls by outcome, pending approvals and pins); M8 extends it.
+
+- M7 done: `mcpgw.attacks` (14 scenarios, `results/attacks.json`, `tests/test_attacks.py`), `docs/threat-model.md`. 0/100 benign calls blocked after fixing two mistakes in the example policy (see threat model).
+  Header/body mismatch and duplicate JSON keys are rejected by the SDK front end (400) before policy; the suite records the message.
+## Next
+- M8: compose, metrics for redaction hits, latency/throughput benchmarks, README with diagram and screenshot, CI on `claude/ci`, then M-final docs.
