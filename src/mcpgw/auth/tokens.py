@@ -153,6 +153,9 @@ class JwtVerifier:
         try:
             claims = self.check(token)
         except TokenRejected as e:
+            from mcpgw import logs
+
+            logs.event("token-rejected", reason=str(e))
             self.rejections.append(str(e))
             del self.rejections[:-1000]
             return None

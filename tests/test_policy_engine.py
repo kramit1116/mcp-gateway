@@ -3,8 +3,13 @@
 from typing import Any
 
 import pytest
+import pytest as _pytest
 
 from mcpgw.policy.engine import Call, Condition
+from mcpgw.policy.engine import Call as _Call
+from mcpgw.policy.engine import Condition as _Cond
+from mcpgw.policy.engine import Policy as _Policy
+from mcpgw.policy.engine import Rule as _Rule
 from mcpgw.policy.loader import parse
 
 
@@ -156,17 +161,9 @@ def test_limits_section_is_parsed_and_checked() -> None:
 
 
 # Finding 3: restricting rules must not be escaped by values the normaliser rejects.
-import pytest as _pytest
-
-from mcpgw.policy.engine import Call as _Call
-from mcpgw.policy.engine import Condition as _Cond
-from mcpgw.policy.engine import Policy as _Policy
-from mcpgw.policy.engine import Rule as _Rule
 
 
-@_pytest.mark.parametrize(
-    "url", ["https://evil.test/x", "https://evil.test/a\\b", "https://evil.test:99999/x", 5]
-)
+@_pytest.mark.parametrize("url", ["https://evil.test/x", "https://evil.test/a\\b", "https://evil.test:99999/x", 5])
 def test_block_list_still_denies_strange_urls(url: object) -> None:
     policy = _Policy(
         rules=(
@@ -189,9 +186,7 @@ def test_path_deny_survives_over_encoded_paths() -> None:
 
 
 def test_deny_regex_matches_across_newlines() -> None:
-    policy = _Policy(
-        rules=(_Rule("d", "deny", when=(_Cond("to", "regex", r"[^@]+@(?!corp\.test$).*"),)),)
-    )
+    policy = _Policy(rules=(_Rule("d", "deny", when=(_Cond("to", "regex", r"[^@]+@(?!corp\.test$).*"),)),))
     assert policy.decide(_Call("u", "a", "mail__send", {"to": "x@corp.test\ny@evil.test"})).effect == "deny"
 
 

@@ -11,6 +11,7 @@ from typing import Any
 import uvicorn
 from mcp.server.stdio import stdio_server
 
+from mcpgw import logs
 from mcpgw.admin import admin_app
 from mcpgw.audit import AuditLog, load_or_create_key, public_pem
 from mcpgw.auth.setup import authenticated_app, dev_auth
@@ -69,6 +70,7 @@ def main() -> None:
         help="require tokens and serve a development authorization server; BASE_URL is the public URL",
     )
     a = ap.parse_args()
+    logs.setup()
     store = CredentialStore.from_environment(a.credentials) if a.credentials else None
     if a.allow_all and a.policy:
         ap.error("--allow-all and --policy exclude each other")

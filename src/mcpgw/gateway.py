@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import time
 from collections import deque
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from typing import Any
@@ -22,6 +22,7 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.lowlevel import Server
 from starlette.applications import Starlette
 
+from mcpgw import logs
 from mcpgw.approvals import ApprovalStore
 from mcpgw.audit import AuditError, AuditLog
 from mcpgw.limits import Limiter
@@ -140,8 +141,14 @@ class Gateway:
             if first and self.trust_first_sync and not known:
                 self.pins.approve_upstream(up.name, "first-sync")
             elif problems:
-                self.pin_events.extend(problems)
+                self._note_pins(problems)
         self._pins_synced = time.monotonic()
+
+    def _note_pins(self, problems: Sequence[tuple[str, str]]) -> None:
+        for tool, status in problems:
+            if (tool, status) not in self.pin_events:  # one line per new fact, not one per listing
+                logs.event("pin", tool=tool, status=status)
+        self.pin_events.extend(problems)
 
     async def tools(self) -> list[types.Tool]:
         """Every approved tool of every upstream, under its qualified name."""
@@ -151,7 +158,7 @@ class Gateway:
             # Compare the very definitions that are about to be shown: a server that answers differently to
             # the sync and to the listing must not get a changed description past the pin.
             problems = self.pins.observe(up.name, fetched, qualify)
-            self.pin_events.extend(problems)
+            self._note_pins(problems)
             for tool in fetched:
                 name = qualify(up.name, tool.name)
                 if self.pins.usable(name):
@@ -197,6 +204,11 @@ class Gateway:
             done = replace(record, outcome=outcome, **changes)
             self.records.append(done)
             self.call_count += 1
+            logs.event(
+                "call", request=request_seq, user=user, agent=agent, tool=params.name, effect=decision.effect,
+                mode=decision.mode, rule=decision.rule_id, outcome=outcome, approval_id=done.approval_id,
+                redactions=done.redactions, ms=round((time.monotonic() - started) * 1000, 2),
+            )  # fmt: skip
             try:
                 self.audit.append(
                     "outcome",
@@ -209,6 +221,7 @@ class Gateway:
                     },
                 )
             except AuditError:
+                logs.event("audit-failure", stage="outcome", tool=params.name)
                 self.degraded = True  # the call already ran; from now on no call is accepted until the log works
             return result
 
@@ -224,6 +237,7 @@ class Gateway:
                 },
             )  # fmt: skip
         except AuditError:
+            logs.event("audit-failure", stage="decision", tool=params.name)
             self.degraded = True
             return _error("refused: the audit log is not available")
         if self.degraded:
