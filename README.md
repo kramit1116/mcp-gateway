@@ -93,7 +93,7 @@ CI (`.github/workflows/ci.yml`) runs the same checks and builds the compose stac
 - Redaction covers exact secrets, known key formats and high-entropy strings; other secrets pass.
 - The audit store is SQLite, not Postgres (design section 10). Key rotation for token issuers is a config change.
 - Tests use the official Python SDK client in both protocol eras. The TypeScript client test (`tests/test_typescript_client.py`)
-  needs `npm ci` in `tests/ts` and is skipped otherwise; CI runs it, but it has not been run yet (CI has not run for M8).
+  needs `npm ci` in `tests/ts` and is skipped otherwise; CI runs it (green on `claude/ci`, run 49455008370).
 
 ## Licence
 

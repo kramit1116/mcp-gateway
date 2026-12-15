@@ -69,3 +69,4 @@
 - Push `claude/ci` once to run CI (docker build + compose + TypeScript client); fix what it finds. Then update README "Limits" TS line, record the CI run id. Then set stage to review.
 ## Known problems
 - Image never built in the session; TS client test skipped locally.
+- CI green on claude/ci (run 49455008370, at 06f9f5a): lint, mypy, tests incl. TypeScript client, attack suite, docker compose up.
