@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 from pathlib import Path
+from typing import Any
 
 import uvicorn
 from mcp.server.stdio import stdio_server
 
+from mcpgw.admin import admin_app
 from mcpgw.audit import AuditLog, load_or_create_key, public_pem
 from mcpgw.auth.setup import authenticated_app, dev_auth
 from mcpgw.config import load
@@ -31,6 +34,15 @@ async def serve_stdio(gateway: Gateway) -> None:
         await gateway.server.run(read, write, gateway.server.create_initialization_options())
 
 
+async def serve_both(app: Any, admin: Any, host: str, port: int, admin_port: int) -> None:
+    """The MCP endpoint and the admin UI in one process (they share the gateway's state), on two ports."""
+    servers = [
+        uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="info")),
+        uvicorn.Server(uvicorn.Config(admin, host=host, port=admin_port, log_level="info")),
+    ]
+    await asyncio.gather(*(s.serve() for s in servers))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="mcpgw", description=__doc__)
     ap.add_argument("--config", type=Path, required=True)
@@ -45,6 +57,7 @@ def main() -> None:
     ap.add_argument(
         "--trust-first-sync", action="store_true", help="approve the tools of an upstream the first time it is seen"
     )
+    ap.add_argument("--admin-port", type=int, help="serve the admin UI on this port (needs MCPGW_ADMIN_TOKEN)")
     ap.add_argument("--allow-all", action="store_true", help="local experiments only: allow every call")
     ap.add_argument("--credentials", type=Path, help="encrypted credential store; the key is in MCPGW_CREDENTIAL_KEY")
     ap.add_argument(
@@ -73,7 +86,13 @@ def main() -> None:
         asyncio.run(serve_stdio(gateway))
     else:
         app = authenticated_app(gateway, dev_auth(a.dev_auth)) if a.dev_auth else gateway.http_app()
-        uvicorn.run(app, host=a.host, port=a.http, log_level="info")
+        if a.admin_port is None:
+            uvicorn.run(app, host=a.host, port=a.http, log_level="info")
+        else:
+            token = os.environ.get("MCPGW_ADMIN_TOKEN", "")
+            if len(token) < 16:
+                ap.error("--admin-port needs MCPGW_ADMIN_TOKEN, at least 16 characters")
+            asyncio.run(serve_both(app, admin_app(gateway, token), a.host, a.http, a.admin_port))
 
 
 if __name__ == "__main__":
