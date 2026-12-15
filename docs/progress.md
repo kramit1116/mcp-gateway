@@ -69,4 +69,5 @@
 - R4 results rerun from a clean checkout and CI run on `claude/ci` recorded below.
 
 ## Next
+- CI green on claude/ci (run 49498738718, at the commit before this note): lint, mypy, tests, attack suite, docker compose up.
 - Nothing open: stage `recheck`.
