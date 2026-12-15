@@ -52,18 +52,14 @@
 
 - M7: attack suite (prompt injection through tool output, confused deputy, token replay, argument smuggling), benign workload for the false-block rate,
   `docs/threat-model.md`, `results/attacks.json`. See docs/design.md sections on M7.
-- M8: compose, metrics for redaction hits, latency/throughput benchmarks, README with diagram, CI on `claude/ci`.
 
-## Known problems
+## Known problems (earlier notes, still true)
 - modelcontextprotocol.io is blocked in the build session; spec facts were taken from the official SDK package (mcp 2.3.0).
-- The admin metrics endpoint is minimal (calls by outcome, pending approvals and pins); M8 extends it.
 
 - M7 done: `mcpgw.attacks` (14 scenarios, `results/attacks.json`, `tests/test_attacks.py`), `docs/threat-model.md`. 0/100 benign calls blocked after fixing two mistakes in the example policy (see threat model).
   Header/body mismatch and duplicate JSON keys are rejected by the SDK front end (400) before policy; the suite records the message.
-- M8: compose, metrics for redaction hits, latency/throughput benchmarks, README with diagram and screenshot, CI on `claude/ci`, then M-final docs.
 
 - M8 (most): benchmarks/latency.py + results/latency.json, extra metrics, Dockerfile + compose + deploy/ configs (config run locally, image not built: docker build blocked here), CI workflow, README, design section 10.
-## Known problems
 - Image never built in the session; TS client test skipped locally.
 - CI green on claude/ci (run 49455008370, at 06f9f5a): lint, mypy, tests incl. TypeScript client, attack suite, docker compose up.
 
