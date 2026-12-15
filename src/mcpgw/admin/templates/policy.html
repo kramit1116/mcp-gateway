@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Policy tester{% endblock %}
+{% block main %}
+<h1>Policy tester</h1>
+<p class="muted">Ask what the live policy would do with a call. Nothing is sent to any tool server.</p>
+{% if error %}<p class="notice bad" role="alert">{{ error }}</p>{% endif %}
+<form method="post" action="/policy" class="stack narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="user">User</label><input id="user" name="user" value="{{ form.user }}" required>
+  <label for="agent">Agent (OAuth client id)</label><input id="agent" name="agent" value="{{ form.agent }}" required>
+  <label for="tool">Tool, as <span class="mono">upstream__tool</span></label><input id="tool" name="tool" value="{{ form.tool }}" required class="mono">
+  <label for="args">Arguments (JSON object)</label><textarea id="args" name="args" rows="5" class="mono">{{ form.args }}</textarea>
+  <button class="primary">Test this call</button>
+</form>
+{% if decision %}
+<section class="card" aria-live="polite" aria-labelledby="result">
+  <h2 id="result">Result: <span class="tag {{ decision.effect }}">{{ decision.effect }}</span>{% if decision.mode != 'enforce' %} <span class="tag dry-run">{{ decision.mode }}</span>{% endif %}</h2>
+  <p>{{ decision.reason }}</p>
+  <p class="muted">Deciding rule: <span class="mono">{{ decision.rule_id or 'default deny' }}</span>{% if decision.matched %}. Matched: {% for m in decision.matched %}<span class="mono">{{ m }}</span>{{ ', ' if not loop.last }}{% endfor %}{% endif %}</p>
+</section>
+{% endif %}
+{% endblock %}

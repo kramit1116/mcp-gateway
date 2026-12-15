@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Admin{% endblock %} · mcpgw</title>
+<link rel="stylesheet" href="/static/admin.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <span class="brand">mcpgw</span>
+  {% if nav is defined %}
+  <nav aria-label="Sections">
+    <a href="/calls" {% if nav == 'calls' %}aria-current="page"{% endif %}>Calls</a>
+    <a href="/approvals" {% if nav == 'approvals' %}aria-current="page"{% endif %}>Approvals</a>
+    <a href="/policy" {% if nav == 'policy' %}aria-current="page"{% endif %}>Policy tester</a>
+    <a href="/pins" {% if nav == 'pins' %}aria-current="page"{% endif %}>Tool pins</a>
+  </nav>
+  <form method="post" action="/logout" class="logout"><button class="link">Sign out</button></form>
+  {% endif %}
+</header>
+<main id="main">
+{% block main %}{% endblock %}
+</main>
+{% block script %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Approvals{% endblock %}
+{% block main %}
+<h1>Approvals</h1>
+{% if flash %}<p class="notice {{ 'bad' if flash.startswith('error') else 'ok' }}" role="status">{{ flash if flash.startswith('error') else 'Call ' + flash + '.' }}</p>{% endif %}
+<p class="muted">A call that policy marks as needing a person waits here. Approving lets that exact call (same user, agent, tool and arguments) run once; the agent has to retry it.</p>
+{% set pending = items|selectattr('state', 'equalto', 'pending')|list %}
+<h2>Waiting ({{ pending|length }})</h2>
+{% for a in pending %}
+<section class="card" aria-labelledby="a-{{ a.id }}">
+  <h3 id="a-{{ a.id }}" class="mono">{{ a.tool }}</h3>
+  <p class="muted">Asked by {{ a.user }} through {{ a.agent }}. Expires in {{ ((a.expires - now) / 60)|round|int }} min. Request <span class="mono">{{ a.id }}</span>.</p>
+  <pre aria-label="Arguments with secrets removed">{{ a.preview|tojson(indent=2) }}</pre>
+  <div class="actions">
+    <form method="post" action="/approvals/{{ a.id }}/approve"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="primary">Approve this call</button></form>
+    <form method="post" action="/approvals/{{ a.id }}/deny"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Deny</button></form>
+  </div>
+</section>
+{% else %}
+<div class="empty"><p>Nothing is waiting.</p></div>
+{% endfor %}
+{% set done = items|rejectattr('state', 'equalto', 'pending')|list %}
+{% if done %}
+<h2>Decided</h2>
+<div class="rows" role="table" aria-label="Decided approvals">
+  <div class="row head" role="row"><span role="columnheader">Tool</span><span role="columnheader">Asked by</span><span role="columnheader">State</span><span role="columnheader">Decided by</span></div>
+  {% for a in done %}
+  <div class="row" role="row"><span role="cell" data-label="Tool" class="mono">{{ a.tool }}</span><span role="cell" data-label="Asked by">{{ a.user }} / {{ a.agent }}</span><span role="cell" data-label="State"><span class="tag {{ a.state }}">{{ a.state }}</span></span><span role="cell" data-label="Decided by">{{ a.decided_by or '–' }}</span></div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Calls{% endblock %}
+{% block main %}
+<h1>Calls</h1>
+<p class="muted">Every call the gateway has decided, newest first. <span id="live" role="status">Connecting to the live feed…</span></p>
+<ul class="tally" aria-label="Outcomes so far">
+{% for k, n in counts.items() %}<li><span class="n">{{ n }}</span> {{ k }}</li>{% endfor %}
+</ul>
+{% if records %}
+<div class="rows" id="rows" role="table" aria-label="Recent calls">
+  <div class="row head" role="row"><span role="columnheader">Time (UTC)</span><span role="columnheader">Who</span><span role="columnheader">Tool</span><span role="columnheader">Outcome</span><span role="columnheader">Why</span></div>
+  {% for r in records %}
+  <div class="row" role="row">
+    <span role="cell" data-label="Time (UTC)">{{ r.time|utc }}</span>
+    <span role="cell" data-label="Who">{{ r.user }} / {{ r.agent }}</span>
+    <span role="cell" data-label="Tool" class="mono">{{ r.tool }}</span>
+    <span role="cell" data-label="Outcome"><span class="tag {{ r.outcome }}">{{ r.outcome }}</span></span>
+    <span role="cell" data-label="Why">{{ r.reason }}</span>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty" id="empty"><p>No calls yet.</p><p class="muted">Calls appear here as agents use the gateway.</p></div>
+<div class="rows" id="rows" role="table" aria-label="Recent calls" hidden></div>
+{% endif %}
+{% endblock %}
+{% block script %}<script src="/static/live.js" defer></script>{% endblock %}

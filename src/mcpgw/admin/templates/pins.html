@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Tool pins{% endblock %}
+{% block main %}
+<h1>Tool pins</h1>
+{% if flash %}<p class="notice {{ 'bad' if flash.startswith('error') else 'ok' }}" role="status">{{ flash if flash.startswith('error') else 'Tool ' + flash + '.' }}</p>{% endif %}
+<p class="muted">A tool is usable only while its name, description and schemas equal what was approved. New and changed tools are hidden from agents until someone approves them here.</p>
+<h2>Needs a decision ({{ pending|length }})</h2>
+{% for p in pending %}
+<section class="card" aria-labelledby="p-{{ loop.index }}">
+  <h3 id="p-{{ loop.index }}" class="mono">{{ p.name }} <span class="tag {{ p.status }}">{{ p.status }}</span></h3>
+  <pre class="diff" aria-label="Change since the approved definition">{% for line in p.diff.split('\n') %}<span class="{{ 'add' if line.startswith('+') and not line.startswith('+++') else 'del' if line.startswith('-') and not line.startswith('---') else '' }}">{{ line }}</span>
+{% endfor %}</pre>
+  <form method="post" action="/pins/approve"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="name" value="{{ p.name }}"><button class="primary">Approve this definition</button></form>
+</section>
+{% else %}
+<div class="empty"><p>Every tool matches its approved definition.</p></div>
+{% endfor %}
+{% if approved %}<h2>Approved ({{ approved|length }})</h2><ul class="plain mono">{% for n in approved %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+{% if gone %}<h2>No longer offered ({{ gone|length }})</h2><ul class="plain mono">{% for n in gone %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+{% endblock %}
