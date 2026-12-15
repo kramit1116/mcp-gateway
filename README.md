@@ -77,7 +77,7 @@ profile it further. Numbers include the cost of the load client sharing the mach
 ## Tests
 
 ```
-make check        # ruff, mypy --strict, pytest (190 tests: unit, SDK client end to end, OAuth, attack suite)
+make check        # ruff, mypy --strict, pytest (191 tests: unit, SDK client end to end, OAuth, attack suite)
 CHROMIUM=<chrome> python e2e/ui_check.py --shots docs/img    # admin UI in a real browser, 390/820/1440 px
 ```
 

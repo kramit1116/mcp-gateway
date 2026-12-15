@@ -50,9 +50,6 @@
   Run the browser check: `CHROMIUM=<chrome binary> python e2e/ui_check.py --shots docs/img` (needs `pip install playwright`).
   Limits to put in the README: one shared admin token, no per-person identity in approvals (`decided_by` is always "admin"), approvals in memory.
 
-- M7: attack suite (prompt injection through tool output, confused deputy, token replay, argument smuggling), benign workload for the false-block rate,
-  `docs/threat-model.md`, `results/attacks.json`. See docs/design.md sections on M7.
-
 ## Known problems (earlier notes, still true)
 - modelcontextprotocol.io is blocked in the build session; spec facts were taken from the official SDK package (mcp 2.3.0).
 
