@@ -10,6 +10,7 @@ as "does not match" for allow rules.
 from __future__ import annotations
 
 import posixpath
+import re
 import unicodedata
 from dataclasses import dataclass
 from urllib.parse import unquote, urlsplit
@@ -84,6 +85,8 @@ def url(value: str) -> Url:
         host = host.encode("idna").decode("ascii")
     except UnicodeError as e:
         raise Suspicious("invalid host name") from e
+    if not re.fullmatch(r"[a-z0-9.:_-]+", host):  # "%" and anything else: another parser may read it differently
+        raise Suspicious("unusual character in host name")
     try:
         port = parts.port
     except ValueError as e:

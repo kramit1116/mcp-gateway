@@ -173,3 +173,17 @@ async def test_rate_limited_call_keeps_its_approval() -> None:
         out = await c.call_tool("mail__send_mail", MAIL)
         assert "rate limit" in out.content[0].text  # type: ignore[union-attr]
         assert gw.approvals.consume("local", "local", "mail__send_mail", MAIL) is not None  # still usable
+
+
+async def test_secret_dictionary_keys_are_redacted_too() -> None:
+    import mcp_types as types
+
+    from mcpgw.gateway import Gateway
+    from mcpgw.policy.loader import allow_everything
+
+    key = "AKIAIOSFODNN7EXAMPLE"
+    gw = Gateway([], allow_everything())
+    result = types.CallToolResult(
+        content=[types.TextContent(text="ok")], structured_content={key: "x"}, meta={key: "y"}
+    )
+    assert key not in gw._clean_result(result).model_dump_json()

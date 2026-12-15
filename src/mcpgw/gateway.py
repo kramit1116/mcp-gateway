@@ -297,8 +297,7 @@ class Gateway:
     def _clean_result(self, result: types.CallToolResult) -> types.CallToolResult:
         """Redact every string of the result: all content block types, structured content and `_meta`."""
         dumped = result.model_dump(mode="json", by_alias=True, exclude_none=True)
-        cleaned = self.redactor.json(dumped)
-        # redact values only: field names (including the `type` tags) stay, so the result validates again
+        cleaned = self.redactor.json(dumped, keys=True)  # keys too: `_meta` and structured content can name a secret
         return types.CallToolResult.model_validate(cleaned)
 
     def http_app(

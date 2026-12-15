@@ -86,7 +86,9 @@ class Condition:
             return any(normalize.is_under(value, prefix) for prefix in _as_list(self.value))
         parsed = normalize.url(value)
         if op == "url_host_in":
-            return not parsed.has_userinfo and normalize.host_matches(parsed.host, _as_list(self.value))
+            if parsed.has_userinfo:  # `https://a@evil.test/`: allow rules do not match it, deny rules do
+                raise normalize.Suspicious("user-info in URL")
+            return normalize.host_matches(parsed.host, _as_list(self.value))
         if op == "not_url_userinfo":
             return not parsed.has_userinfo
         raise AssertionError(op)  # pragma: no cover

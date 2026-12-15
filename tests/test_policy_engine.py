@@ -163,7 +163,19 @@ def test_limits_section_is_parsed_and_checked() -> None:
 # Finding 3: restricting rules must not be escaped by values the normaliser rejects.
 
 
-@_pytest.mark.parametrize("url", ["https://evil.test/x", "https://evil.test/a\\b", "https://evil.test:99999/x", 5])
+@_pytest.mark.parametrize(
+    "url",
+    [
+        "https://evil.test/x",
+        "https://evil.test/a\\b",
+        "https://evil.test:99999/x",
+        5,
+        "https://a@evil.test/",
+        "https://good.test@evil.test/",
+        "https://evil%2etest/x",
+        "https://evil%2Etest/x",
+    ],
+)
 def test_block_list_still_denies_strange_urls(url: object) -> None:
     policy = _Policy(
         rules=(

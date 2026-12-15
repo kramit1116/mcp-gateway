@@ -62,14 +62,16 @@ class Redactor:
 
         return _CANDIDATE.sub(entropic, value)
 
-    def json(self, value: Any) -> Any:
-        """Redact every string in a JSON-like structure (keys are left alone)."""
+    def json(self, value: Any, *, keys: bool = False) -> Any:
+        """Redact every string in a JSON-like structure; with `keys`, dictionary keys too."""
         if isinstance(value, str):
             return self.text(value)
         if isinstance(value, list):
-            return [self.json(v) for v in value]
+            return [self.json(v, keys=keys) for v in value]
         if isinstance(value, dict):
-            return {k: self.json(v) for k, v in value.items()}
+            return {
+                (self.text(k) if keys and isinstance(k, str) else k): self.json(v, keys=keys) for k, v in value.items()
+            }
         return value
 
     @property
