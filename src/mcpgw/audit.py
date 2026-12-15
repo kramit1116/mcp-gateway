@@ -1,10 +1,11 @@
-"""Tamper-evident audit log: a hash chain with signed checkpoints, in SQLite.
+"""Tamper-evident audit log: a hash chain with every entry signed, in SQLite.
 
-Entry n stores `hash = SHA-256(prev_hash || canonical JSON of body)`, so changing, removing or reordering any entry
-breaks every hash after it. Every `checkpoint_every` entries the log signs `seq:hash` with an Ed25519 key that is kept
-outside the database; an attacker who rewrites the whole table cannot re-sign. Truncating the tail is only detectable
-against a checkpoint exported earlier (`export_checkpoint`), because the log cannot know about entries that were
-never recorded: say so wherever the guarantee is stated.
+Entry n stores `hash = SHA-256(prev_hash || canonical JSON of body)`, and the log signs `seq:hash` of every entry with
+an Ed25519 key. `verify` requires a valid signature on every entry, so someone who can write the database but does not
+hold the key cannot edit, insert or reorder entries, nor recompute the chain: a missing or invalid signature is
+reported. What signatures cannot show: removal of the newest entries (the tail), unless a checkpoint exported earlier
+is given to `verify`; and anything done by someone who holds the signing key, so keep the key outside `--data-dir`
+(`--audit-key`). Say exactly this wherever the guarantee is stated.
 
 SQLite (WAL) instead of Postgres: a single gateway instance has one writer, the file is the whole dependency, and the
 guarantee comes from the chain, not the database. `AuditLog` is the interface a Postgres store would implement.
@@ -93,6 +94,7 @@ class AuditLog:
         self._db.execute(
             "CREATE TABLE IF NOT EXISTS checkpoint (seq INTEGER PRIMARY KEY, hash TEXT NOT NULL, sig TEXT NOT NULL)"
         )
+        self._db.execute("CREATE TABLE IF NOT EXISTS entry_sig (seq INTEGER PRIMARY KEY, sig TEXT NOT NULL)")
         self._key = key
         self._every = checkpoint_every
         self._lock = threading.Lock()
@@ -113,6 +115,9 @@ class AuditLog:
                 self._db.execute("BEGIN IMMEDIATE")
                 self._db.execute(
                     "INSERT INTO audit VALUES (?,?,?,?,?,?)", (seq + 1, ts, kind, canonical(body), prev, digest)
+                )
+                self._db.execute(
+                    "INSERT INTO entry_sig VALUES (?,?)", (seq + 1, sign_checkpoint(self._key, seq + 1, digest))
                 )
                 if (seq + 1) % self._every == 0:
                     self._db.execute(
@@ -162,6 +167,19 @@ def verify(path: Path | str, public_key: Ed25519PublicKey, *, expected: tuple[in
             problems.append(f"entry {seq}: content does not match its hash")
         prev, last_seq = stored_hash, seq
         hashes[seq] = stored_hash
+    try:
+        sigs = dict(db.execute("SELECT seq, sig FROM entry_sig").fetchall())
+    except sqlite3.Error:
+        sigs = {}
+    for seq, digest in hashes.items():
+        sig = sigs.get(seq)
+        if sig is None:
+            problems.append(f"entry {seq}: no signature (the entry was added or rewritten without the key)")
+            continue
+        try:
+            public_key.verify(base64.b64decode(sig), f"{seq}:{digest}".encode())
+        except (InvalidSignature, ValueError):
+            problems.append(f"entry {seq}: signature is not valid")
     checkpoints = db.execute("SELECT seq, hash, sig FROM checkpoint ORDER BY seq").fetchall()
     if expected is not None:
         checkpoints.append(expected)
@@ -179,14 +197,32 @@ def verify(path: Path | str, public_key: Ed25519PublicKey, *, expected: tuple[in
     return Report(not problems, last_seq, tuple(problems))
 
 
+def export_checkpoint(path: Path | str) -> dict[str, Any]:
+    """The newest signed entry as `{seq, hash, sig}`. Store it somewhere the gateway's host cannot rewrite."""
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    row = db.execute(
+        "SELECT a.seq, a.hash, s.sig FROM audit a JOIN entry_sig s ON s.seq = a.seq ORDER BY a.seq DESC LIMIT 1"
+    ).fetchone()
+    db.close()
+    if row is None:
+        raise SystemExit("no signed entries")
+    return {"seq": row[0], "hash": row[1], "sig": row[2]}
+
+
 def main() -> None:
     import argparse
 
     ap = argparse.ArgumentParser(prog="mcpgw-audit", description="Verify the audit log.")
     ap.add_argument("db", type=Path)
-    ap.add_argument("--public-key", type=Path, required=True, help="PEM public key of the checkpoint signer")
+    ap.add_argument("--public-key", type=Path, help="PEM public key of the signer (needed to verify)")
+    ap.add_argument("--export-checkpoint", action="store_true", help="print the newest signed entry as JSON and exit")
     ap.add_argument("--checkpoint", type=Path, help="JSON file {seq, hash, sig} exported earlier, to detect truncation")
     a = ap.parse_args()
+    if a.export_checkpoint:
+        print(json.dumps(export_checkpoint(a.db)))
+        raise SystemExit(0)
+    if a.public_key is None:
+        ap.error("--public-key is required to verify")
     pub = serialization.load_pem_public_key(a.public_key.read_bytes())
     assert isinstance(pub, Ed25519PublicKey)
     expected = None

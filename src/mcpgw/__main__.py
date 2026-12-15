@@ -22,9 +22,9 @@ from mcpgw.policy.loader import allow_everything, load_limits
 from mcpgw.policy.loader import load as load_policy
 
 
-def open_audit(data_dir: Path) -> AuditLog:
+def open_audit(data_dir: Path, key_path: Path | None = None) -> AuditLog:
     data_dir.mkdir(parents=True, exist_ok=True)
-    key = load_or_create_key(data_dir / "audit.key")
+    key = load_or_create_key(key_path or data_dir / "audit.key")
     (data_dir / "audit.pub").write_bytes(public_pem(key))
     return AuditLog(data_dir / "audit.db", key)
 
@@ -57,6 +57,9 @@ def main() -> None:
     ap.add_argument(
         "--trust-first-sync", action="store_true", help="approve the tools of an upstream the first time it is seen"
     )
+    ap.add_argument(
+        "--audit-key", type=Path, help="signing key of the audit log; keep it outside --data-dir (default: inside)"
+    )
     ap.add_argument("--admin-port", type=int, help="serve the admin UI on this port (needs MCPGW_ADMIN_TOKEN)")
     ap.add_argument("--allow-all", action="store_true", help="local experiments only: allow every call")
     ap.add_argument("--credentials", type=Path, help="encrypted credential store; the key is in MCPGW_CREDENTIAL_KEY")
@@ -79,7 +82,7 @@ def main() -> None:
         limiter=limiter,
         approval_wait=a.approval_wait,
         pins=PinStore(a.data_dir / "pins.json" if a.data_dir else None),
-        audit=open_audit(a.data_dir) if a.data_dir else None,
+        audit=open_audit(a.data_dir, a.audit_key) if a.data_dir else None,
         trust_first_sync=a.trust_first_sync,
     )
     if a.http is None:

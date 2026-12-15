@@ -110,3 +110,48 @@ def test_chain_continues_across_restarts(tmp_path: Path) -> None:
     log.append("decision", {"after": "restart"})
     log.close()
     assert verify(db, key.public_key()).ok and verify(db, key.public_key()).entries == 4
+
+
+def _rewrite_chain(db: Path, edit_seq: int, body: str) -> None:
+    import json
+
+    from mcpgw.audit import GENESIS, entry_hash
+
+    con = sqlite3.connect(db)
+    prev = GENESIS
+    for seq, ts, kind, b in con.execute("SELECT seq, ts, kind, body FROM audit ORDER BY seq").fetchall():
+        if seq >= edit_seq:
+            b = body if seq == edit_seq else b
+            h = entry_hash(prev, ts, kind, json.loads(b))
+            con.execute("UPDATE audit SET body=?, prev=?, hash=? WHERE seq=?", (b, prev, h, seq))
+            prev = h
+        else:
+            prev = con.execute("SELECT hash FROM audit WHERE seq=?", (seq,)).fetchone()[0]
+    con.commit()
+    con.close()
+
+
+def test_rewriting_early_entry_and_deleting_checkpoints_is_detected(tmp_path: Path) -> None:
+    db, key = make(tmp_path, n=25, every=10)
+    _rewrite_chain(db, 3, '{"user":"mallory"}')
+    raw(db, "DELETE FROM checkpoint")
+    report = verify(db, key.public_key())
+    assert not report.ok and any("entry 3" in p and "signature" in p for p in report.problems)
+
+
+def test_rewriting_entries_after_the_last_checkpoint_is_detected(tmp_path: Path) -> None:
+    db, key = make(tmp_path, n=25, every=10)  # last checkpoint at 20; 21-25 were never covered by one
+    _rewrite_chain(db, 22, '{"forged":true}')
+    report = verify(db, key.public_key())
+    assert not report.ok and any("entry 22" in p for p in report.problems)
+
+
+def test_export_checkpoint_round_trip(tmp_path: Path) -> None:
+    from mcpgw.audit import export_checkpoint
+
+    db, key = make(tmp_path, n=7, every=5)
+    c = export_checkpoint(db)
+    assert c["seq"] == 7
+    raw(db, "DELETE FROM audit WHERE seq > 5")
+    report = verify(db, key.public_key(), expected=(c["seq"], c["hash"], c["sig"]))
+    assert not report.ok and any("cut off" in p for p in report.problems)
