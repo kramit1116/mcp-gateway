@@ -80,6 +80,7 @@ class Gateway:
         self.policy = policy or Policy(rules=())
         self.shadow_policy = shadow_policy
         self.records: deque[Record] = deque(maxlen=10_000)
+        self.call_count = 0  # calls finished since start; `records` is bounded, so it cannot tell how many are new
         self.approvals = approvals or ApprovalStore()
         self.limiter = limiter or Limiter()
         self.approval_wait = approval_wait  # seconds a call may stay open waiting for a person; 0 = answer at once
@@ -190,6 +191,7 @@ class Gateway:
         def finish(outcome: str, result: types.CallToolResult, **changes: Any) -> types.CallToolResult:
             done = replace(record, outcome=outcome, **changes)
             self.records.append(done)
+            self.call_count += 1
             try:
                 self.audit.append(
                     "outcome",
