@@ -169,7 +169,13 @@ class Admin:
         if (r := self.guard(request)) is not None:
             return r
         pending = [
-            {"name": p.name, "status": p.status, "diff": self.gw.pins.diff(p.name)} for p in self.gw.pins.pending()
+            {
+                "name": p.name,
+                "status": p.status,
+                "diff": self.gw.pins.diff(p.name),
+                "digest": self.gw.pins.current_digest(p.name),
+            }
+            for p in self.gw.pins.pending()
         ]
         approved = sorted(n for n, p in self.gw.pins.pins.items() if p.status == "approved")
         gone = sorted(n for n, p in self.gw.pins.pins.items() if p.status == "gone")
@@ -185,7 +191,7 @@ class Admin:
         if data is None:
             return PlainTextResponse("bad form token", status_code=403)
         try:
-            self.gw.pins.approve(data.get("name", ""), ADMIN)
+            self.gw.pins.approve(data.get("name", ""), ADMIN, expect_digest=data.get("digest", ""))
         except (KeyError, ValueError) as e:
             return RedirectResponse(f"/pins?done=error: {e}", status_code=303)
         return RedirectResponse("/pins?done=approved", status_code=303)

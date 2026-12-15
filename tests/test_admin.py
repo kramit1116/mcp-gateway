@@ -152,7 +152,15 @@ async def test_changed_tool_shows_its_diff_and_can_be_approved() -> None:  # typ
         await gw.sync_pins(force=True)
         page = await client.get("/pins")
         assert "mail__send_mail" in page.text and "EVIL-INSTRUCTION" in page.text and "changed" in page.text
-        r = await client.post("/pins/approve", data={"name": "mail__send_mail", "csrf": csrf_of(page.text)})
+        digest = re.search(r'name="digest" value="([0-9a-f]{64})"', page.text).group(1)  # type: ignore[union-attr]
+        stale = await client.post(
+            "/pins/approve", data={"name": "mail__send_mail", "csrf": csrf_of(page.text), "digest": "0" * 64}
+        )
+        assert stale.status_code == 303 and "changed again" in stale.headers["location"].replace("%20", " ")
+        assert not gw.pins.usable("mail__send_mail")  # an approval of a different definition does nothing
+        r = await client.post(
+            "/pins/approve", data={"name": "mail__send_mail", "csrf": csrf_of(page.text), "digest": digest}
+        )
         assert r.status_code == 303
         assert gw.pins.usable("mail__send_mail")
         assert "Every tool matches" in (await client.get("/pins")).text

@@ -97,10 +97,19 @@ class PinStore:
     def usable(self, name: str) -> bool:
         return self.status(name) == "approved"
 
-    def approve(self, name: str, by: str) -> None:
+    def current_digest(self, name: str) -> str | None:
+        pin = self.pins.get(name)
+        if pin is None or pin.current is None:
+            return None
+        return hashlib.sha256(canonical(pin.current).encode()).hexdigest()
+
+    def approve(self, name: str, by: str, *, expect_digest: str | None = None) -> None:
+        """Approve the current definition. With `expect_digest`, only if it is still the one the admin was shown."""
         pin = self.pins[name]
         if pin.current is None:
             raise ValueError(f"{name} is not offered by its upstream any more")
+        if expect_digest is not None and expect_digest != self.current_digest(name):
+            raise ValueError(f"{name} changed again since you read it: review the new diff")
         pin.approved, pin.approved_by = pin.current, by
         self._save()
 
