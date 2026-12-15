@@ -145,13 +145,18 @@ class Gateway:
 
     async def tools(self) -> list[types.Tool]:
         """Every approved tool of every upstream, under its qualified name."""
-        await self.sync_pins()
         merged: list[types.Tool] = []
         for up in self.upstreams.values():
-            for tool in await up.list_tools():
+            fetched = await up.list_tools()
+            # Compare the very definitions that are about to be shown: a server that answers differently to
+            # the sync and to the listing must not get a changed description past the pin.
+            problems = self.pins.observe(up.name, fetched, qualify)
+            self.pin_events.extend(problems)
+            for tool in fetched:
                 name = qualify(up.name, tool.name)
                 if self.pins.usable(name):
                     merged.append(tool.model_copy(update={"name": name}))
+        self._pins_synced = time.monotonic()
         return merged
 
     async def _list_tools(
