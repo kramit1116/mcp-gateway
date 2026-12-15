@@ -230,5 +230,9 @@ A benign workload of ordinary calls under the same policies measures the false-b
   with Ed25519 (EdDSA) and verified against keys configured per issuer and key id; there is no JWKS fetch yet, so key rotation
   means a config change. (4) A `jti` replay cache applies only to tokens carrying `otu` (one-time); ordinary access tokens are
   reusable for their 5-minute life by design, and a captured one can be revoked by `jti`.
+- M5 deviation: the audit log is SQLite (WAL), not Postgres: no Postgres server is available in the build session, and a
+  single gateway instance has one writer. The guarantee comes from the hash chain and the signed checkpoints, not from the
+  database. `AuditLog` is the interface a Postgres store would implement. Truncating the tail after the last checkpoint is
+  detectable only against a checkpoint exported earlier (`AuditLog.checkpoint_now`); the log alone cannot know.
 - Pitfall: async pytest fixtures that hold an SDK client or stdio upstream hang, because the anyio task group is entered and
   left in different tasks. Tests enter the gateway inside the test body.

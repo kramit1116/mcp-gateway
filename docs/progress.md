@@ -34,14 +34,24 @@
   Known gaps: the `Record` keeps no arguments/outputs yet (audit entries in M5 store redacted ones); redaction hit counts are
   not yet exported as metrics (M8); approvals are in memory (lost on restart; say so in README limits).
 
+- M5 done: `mcpgw.pins` (PinStore: digest of name/title/description/schemas/annotations, new/changed/gone, approve,
+  approve_upstream, diff, JSON persistence; Gateway refreshes with `pin_ttl`, default 10 s, and checks again at call time;
+  `trust_first_sync` approves an upstream's first listing), `mcpgw.audit` (SQLite WAL hash chain, Ed25519 checkpoints every N,
+  `verify`, `mcpgw-audit` CLI, `checkpoint_now` export for truncation detection). Gateway writes a `decision` entry before acting
+  and an `outcome` entry after; AuditError -> call refused and `gateway.degraded` set. Postgres replaced by SQLite (decision in
+  docs/design.md section 10). CLI: `--data-dir` (audit.db, audit.key, audit.pub, pins.json), `--trust-first-sync`.
+  Unknown tool names are logged and denied.
+
 ## Next
-- M5: tool pinning (`mcpgw/pins.py`: hash of canonical name+description+inputSchema+outputSchema+annotations per upstream tool;
-  first sync approvable as a whole; new/changed tools hidden from tools/list and calls blocked until admin approves; diff view data)
-  and the audit chain (`mcpgw/audit.py`: append-only, prev hash + content hash over canonical JSON, Ed25519-signed checkpoints
-  every N entries, verifier CLI detecting edit/delete/reorder/truncation; log decision BEFORE forwarding and outcome after; if
-  the log cannot be written the call is refused). Design says Postgres; check `pg_isready`/psql in the session, otherwise
-  SQLite behind a small interface and say so in docs/design.md (one writer, so SQLite WAL is defensible for a single instance).
-- Then M6.. as in docs/design.md section 9.
+- M6: admin UI (Starlette + Jinja2 + HTMX, served on a separate path/port with its own auth - use a static admin token from the
+  environment, `MCPGW_ADMIN_TOKEN`, compared in constant time; say so). Screens: live calls (SSE from `gateway.records`/audit),
+  approvals (approve/deny; approvals made through `gateway.approvals.decide`), policy tester (`gateway.test_policy`), tool pins with
+  diff (`pins.pending()`, `pins.diff`, approve). Needs jinja2 + htmx file vendored (no CDN at runtime; htmx is a single file under
+  static/ with its licence). Design: restrained palette, one type scale, empty/loading/error states, 390/820/1440 px, keyboard.
+  Playwright (preinstalled chromium, `require('playwright')`; for Python check `pip list | grep playwright`) test: approve a held call and
+  see it complete; screenshots into docs/img for README. Also `/healthz`, `/readyz` (upstreams reachable, audit writable) and
+  `/metrics` (M8 may extend).
+- Then M7.. as in docs/design.md section 9.
 
 ## Known problems
 - modelcontextprotocol.io is blocked in the build session; spec facts were taken from the official SDK package (mcp 2.3.0). Re-check against the spec text in the SDK repositories at M1.
