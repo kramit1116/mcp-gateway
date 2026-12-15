@@ -236,3 +236,9 @@ A benign workload of ordinary calls under the same policies measures the false-b
   detectable only against a checkpoint exported earlier (`AuditLog.checkpoint_now`); the log alone cannot know.
 - Pitfall: async pytest fixtures that hold an SDK client or stdio upstream hang, because the anyio task group is entered and
   left in different tasks. Tests enter the gateway inside the test body.
+- M7: the first benign run blocked 20 of 100 ordinary calls. Both causes were mistakes in the example policy, not the gateway
+  (a recipient pattern without digits, and a path rule for a folder the example files server does not use). They are
+  recorded in `docs/threat-model.md`. Lesson: argument rules need a benign workload to be tuned against; the suite keeps one.
+- M8: through the gateway a call costs about 6 ms more at p50 and the sustained rate on one core-shared machine is about
+  150 calls per second, below the "few hundred" the design assumed. The per-call work is dominated by Python, an SDK
+  client hop to the upstream, and one SQLite transaction per audit entry (two per call). It was not profiled further.

@@ -1,0 +1,33 @@
+name: ci
+on:
+  push:
+    branches: [main, claude/ci]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.13"
+      - run: pip install -e '.[dev]'
+      - run: npm ci
+        working-directory: tests/ts
+      - run: ruff check .
+      - run: mypy
+      - run: pytest -q
+      - run: python -m mcpgw.attacks --out /tmp/attacks.json
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: docker compose up -d --build --wait
+        env:
+          MCPGW_ADMIN_TOKEN: ci-token-0123456789abcdef
+      - run: curl -fsS http://127.0.0.1:8081/readyz
+      - run: docker compose logs gateway
+        if: failure()
