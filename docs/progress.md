@@ -25,13 +25,23 @@
   Not yet done from M3's check: smuggling tests at the HTTP layer (header/body mismatch, duplicate JSON keys) - the SDK rejects
   duplicated routing headers itself; add explicit tests in the M7 attack suite and record what the SDK does vs what we add.
 
+- M4 done: `mcpgw.approvals` (ApprovalStore: request/consume/decide/wait, hash of canonical args, single use, ttl),
+  `mcpgw.limits` (Limiter: token buckets per user/agent/tool/user+tool, daily budgets by calls and cost units, all-or-nothing
+  charge), `mcpgw.redact` (Redactor: exact secrets, key formats, entropy), all wired in `Gateway._call_tool` in the order
+  policy -> approval -> dry-run -> limits -> redact request -> forward -> redact response; upstream exceptions become a generic
+  error (outcome `upstream-error`). `Record` has approval_id, outcome, redactions. YAML `rate_limits:` and `budgets:` sit in the
+  policy file (`policy.loader.parse_limits`). 143 tests pass.
+  Known gaps: the `Record` keeps no arguments/outputs yet (audit entries in M5 store redacted ones); redaction hit counts are
+  not yet exported as metrics (M8); approvals are in memory (lost on restart; say so in README limits).
+
 ## Next
-- M4: approvals (bound to user+agent+tool+sha256 of canonical args, single use, expiry; modern era: tool error naming the pending
-  id, retry after approval; legacy era can use the same flow), rate limits (token bucket per user/agent/tool), daily budgets,
-  redaction both ways (exact upstream secrets, key-format regexes, high-entropy tokens) applied to requests, responses and records.
-  Put them in `mcpgw/approvals.py`, `mcpgw/limits.py`, `mcpgw/redact.py`; hook in `Gateway._call_tool` in the order
-  policy -> approval -> dry-run -> rate/budget -> redact request -> forward -> redact response.
-- Then M5.. as in docs/design.md section 9.
+- M5: tool pinning (`mcpgw/pins.py`: hash of canonical name+description+inputSchema+outputSchema+annotations per upstream tool;
+  first sync approvable as a whole; new/changed tools hidden from tools/list and calls blocked until admin approves; diff view data)
+  and the audit chain (`mcpgw/audit.py`: append-only, prev hash + content hash over canonical JSON, Ed25519-signed checkpoints
+  every N entries, verifier CLI detecting edit/delete/reorder/truncation; log decision BEFORE forwarding and outcome after; if
+  the log cannot be written the call is refused). Design says Postgres; check `pg_isready`/psql in the session, otherwise
+  SQLite behind a small interface and say so in docs/design.md (one writer, so SQLite WAL is defensible for a single instance).
+- Then M6.. as in docs/design.md section 9.
 
 ## Known problems
 - modelcontextprotocol.io is blocked in the build session; spec facts were taken from the official SDK package (mcp 2.3.0). Re-check against the spec text in the SDK repositories at M1.
