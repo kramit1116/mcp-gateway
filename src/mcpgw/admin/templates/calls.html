@@ -4,7 +4,7 @@
 <h1>Calls</h1>
 <p class="muted">Every call the gateway has decided, newest first. <span id="live" role="status">Connecting to the live feed…</span></p>
 <ul class="tally" aria-label="Outcomes so far">
-{% for k, n in counts.items() %}<li><span class="n">{{ n }}</span> {{ k }}</li>{% endfor %}
+{% for k, n in counts.items() %}<li data-outcome="{{ k }}"><span class="n">{{ n }}</span> {{ k }}</li>{% endfor %}
 </ul>
 {% if records %}
 <div class="rows" id="rows" role="table" aria-label="Recent calls">

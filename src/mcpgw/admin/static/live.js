@@ -13,6 +13,8 @@
   src.onerror = function () { status.textContent = "Live feed lost; trying again."; };
   src.addEventListener("call", function (e) {
     var r = JSON.parse(e.data);
+    var t = document.querySelector('.tally [data-outcome="' + r.outcome + '"] .n');
+    if (t) t.textContent = String(Number(t.textContent) + 1);
     var row = document.createElement("div"); row.className = "row fresh"; row.setAttribute("role", "row");
     row.appendChild(cell("Time (UTC)", utc(r.time)));
     row.appendChild(cell("Who", r.user + " / " + r.agent));
