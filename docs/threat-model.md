@@ -22,6 +22,7 @@ an observed outcome differs in either direction.
 | secret-in-output | A tool's output carries a secret to the model | stopped | stopped | responses are redacted with the same detectors as requests; an unknown secret format is not caught |
 | approval-reuse | Using a person's approval for different arguments, or twice | stopped | stopped | the approval is bound to the hash of the exact arguments and is consumed by the first matching call |
 | rug-pull | A tool's description is changed after it was approved | stopped | stopped | the tool is pinned by a hash of its definition; a changed tool is hidden and blocked until an admin approves the diff |
+| rug-pull-flip | A tool server alternates a clean and a poisoned definition between listings | stopped | stopped | the listing is built from the same fetch that is compared with the approved pin, so a poisoned answer is never shown |
 | tool-shadowing | A second upstream registers a tool with an existing name | stopped | stopped | tools are exposed as <upstream>__<tool>; an unqualified name is unknown and denied |
 | rate-abuse | A loop of 20 calls against a budget of 5 a day | stopped | stopped | the daily call budget counts per user and refuses the rest, with the reason |
 | audit-tampering | Editing, deleting or truncating audit entries | stopped | stopped | a hash chain in which every entry is signed: edits, deletions and a recomputed chain are caught; removing the newest entries is caught only against a checkpoint exported earlier (an attacker who holds the signing key can rewrite everything) |
@@ -29,7 +30,7 @@ an observed outcome differs in either direction.
 | token-passthrough | The agent's access token forwarded to an upstream | stopped | stopped | upstream requests are built from the gateway's credential store; the incoming Authorization header is consumed at the gateway |
 | argument-smuggling | Header/body mismatch, duplicate keys, encoded and look-alike paths, URL userinfo tricks | stopped | stopped | policy decides on the parsed body, never on a routing header; argument values are NFKC-normalised, decoded and resolved before a rule sees them |
 
-Result: 12 of 12 attacks expected to be stopped were stopped; 
+Result: 13 of 13 attacks expected to be stopped were stopped; 
 2 are documented as not stopped. Benign workload: 0 of
 100 ordinary calls blocked (false-block rate 0.0).
 

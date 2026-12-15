@@ -71,3 +71,6 @@
 ## Next
 - CI green on claude/ci (run 49498738718, at the commit before this note): lint, mypy, tests, attack suite, docker compose up.
 - Nothing open: stage `recheck`.
+
+## Measure stage
+- No Kaggle or paid job is pending for this project. R6 fixed (threat model has the rug-pull-flip row, 13 of 13). Results reran in the review from a clean checkout; numbers in README match results/*.json.
