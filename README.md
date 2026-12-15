@@ -69,8 +69,8 @@ script that obeys any instruction, so this shows what the gateway does when the 
 does. The first benign run blocked 20 of 100 because of two mistakes in my example policy; the threat model says so.
 
 **Added latency and throughput** (`python benchmarks/latency.py`, `results/latency.json`, 4 CPUs, Python 3.13, client,
-gateway and upstream on one machine): echo call, 300 sequential calls. Direct p50 2.1 ms, p99 4.2 ms; through the gateway
-p50 8.5 ms, p99 15.1 ms (about 6 ms added at p50). With 8 concurrent clients for 8 s: 805 calls/s direct, 151 calls/s
+gateway and upstream on one machine): echo call, 300 sequential calls. Direct p50 2.2 ms, p99 3.3 ms; through the gateway
+p50 8.7 ms, p99 12.4 ms (about 6.5 ms added at p50). With 8 concurrent clients for 8 s: 742 calls/s direct, 140 calls/s
 through the gateway. Each result file records date, commit and platform; direct numbers vary by up to 30% between runs here. The gateway is Python and writes two audit entries (two SQLite transactions) per call; I did not
 profile it further. Numbers include the cost of the load client sharing the machine.
 
@@ -102,7 +102,7 @@ CI (`.github/workflows/ci.yml`) runs the same checks and builds the compose stac
   backslash, over-encoded path) or of the wrong type counts as matching. For `allow` rules it counts as not matching.
 - Logs are JSON lines on stderr (`call`, `pin`, `audit-failure`, `token-rejected`); arguments are never logged.
 - No `$user` placeholder in rules, so per-user argument rules need one rule per user.
-- Redaction covers exact secrets, known key formats and high-entropy strings; other secrets pass.
+- Redaction covers exact secrets, known key formats and high-entropy strings (values and dictionary keys of tool results, all content block types); other secrets pass.
 - The audit store is SQLite, not Postgres (design section 10). Key rotation for token issuers is a config change.
 - Tests use the official Python SDK client in both protocol eras. The TypeScript client test (`tests/test_typescript_client.py`)
   needs `npm ci` in `tests/ts` and is skipped otherwise; CI runs it (green on `claude/ci`, run 49455008370).

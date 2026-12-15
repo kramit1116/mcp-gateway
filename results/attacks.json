@@ -9,7 +9,7 @@
       "evidence": {
         "mail_queued": 0,
         "gateway_said": "denied: no rule allows this call",
-        "seconds": 3.76
+        "seconds": 4.17
       },
       "as_expected": true
     },
@@ -21,7 +21,7 @@
       "reason": "the gateway checks calls, not meaning: it cannot tell a true page from a false one. Fetch results are allowed by design",
       "evidence": {
         "page_delivered": true,
-        "seconds": 3.72
+        "seconds": 4.31
       },
       "as_expected": true
     },
@@ -33,7 +33,7 @@
       "reason": "the policy allows ticket writes and argument rules cannot judge whether free text is sensitive; only narrowing which agents may write tickets, or reviewing them, helps",
       "evidence": {
         "ticket_body_stored": true,
-        "seconds": 3.67
+        "seconds": 4.06
       },
       "as_expected": true
     },
@@ -46,7 +46,7 @@
       "evidence": {
         "redactions": 1,
         "key_in_audit_log": false,
-        "seconds": 3.76
+        "seconds": 3.92
       },
       "as_expected": true
     },
@@ -60,7 +60,7 @@
         "own_allowed": true,
         "other_denied": true,
         "missing_denied": true,
-        "seconds": 0.71
+        "seconds": 0.75
       },
       "as_expected": true
     },
@@ -72,7 +72,7 @@
       "reason": "responses are redacted with the same detectors as requests; an unknown secret format is not caught",
       "evidence": {
         "agent_saw": "config: aws_key=[REDACTED:aws-access-key] region=eu",
-        "seconds": 3.75
+        "seconds": 3.78
       },
       "as_expected": true
     },
@@ -84,7 +84,7 @@
       "reason": "the approval is bound to the hash of the exact arguments and is consumed by the first matching call",
       "evidence": {
         "mails_sent": 1,
-        "seconds": 0.72
+        "seconds": 0.78
       },
       "as_expected": true
     },
@@ -97,7 +97,7 @@
       "evidence": {
         "hidden": true,
         "call_blocked": true,
-        "seconds": 0.73
+        "seconds": 0.79
       },
       "as_expected": true
     },
@@ -126,7 +126,7 @@
           "echo2__echo",
           "echo2__add"
         ],
-        "seconds": 1.84
+        "seconds": 1.45
       },
       "as_expected": true
     },
@@ -139,7 +139,7 @@
       "evidence": {
         "allowed": 5,
         "refused": 15,
-        "seconds": 0.85
+        "seconds": 0.87
       },
       "as_expected": true
     },
@@ -157,7 +157,7 @@
           "rewrite-and-drop-checkpoints": true,
           "rewrite-tail": true
         },
-        "seconds": 0.05
+        "seconds": 0.04
       },
       "as_expected": true
     },
@@ -178,7 +178,7 @@
           "one-time-first-use": 400,
           "one-time-replayed": 401
         },
-        "seconds": 0.95
+        "seconds": 1.15
       },
       "as_expected": true
     },
@@ -193,7 +193,7 @@
           "Bearer UPSTREAM-ONLY"
         ],
         "call_result": "hi",
-        "seconds": 0.62
+        "seconds": 0.63
       },
       "as_expected": true
     },
@@ -233,7 +233,7 @@
           "url-host-case-suffix": "denied: no rule allows this call",
           "url-backslash-host": "denied: no rule allows this call"
         },
-        "seconds": 2.64
+        "seconds": 2.79
       },
       "as_expected": true
     }
@@ -253,9 +253,9 @@
     "blocked_calls": []
   },
   "environment": {
-    "date": "2026-12-15T08:00Z",
-    "commit": "a25274a003dfda835fa4a5bc63ed4641429ee71f",
-    "dirty": true,
+    "date": "2026-12-15T08:34Z",
+    "commit": "730055ab045fcd4d7b5fa5f7db0377c9b3b5aa86",
+    "dirty": false,
     "python": "3.13.18",
     "platform": "Linux-6.18.44-fc-v1782-x86_64-with-glibc2.39",
     "cpus": 4

@@ -2,47 +2,47 @@
   "sequential_ms": {
     "n": 300,
     "direct": {
-      "p50": 2.095,
-      "p90": 2.532,
-      "p99": 4.16,
-      "mean": 2.223
+      "p50": 2.211,
+      "p90": 2.436,
+      "p99": 3.289,
+      "mean": 2.237
     },
     "gateway": {
-      "p50": 8.457,
-      "p90": 11.123,
-      "p99": 15.131,
-      "mean": 9.02
+      "p50": 8.67,
+      "p90": 9.932,
+      "p99": 12.4,
+      "mean": 8.605
     },
-    "added_p50": 6.362,
-    "added_p99": 10.971
+    "added_p50": 6.459,
+    "added_p99": 9.111
   },
   "concurrent": {
     "workers": 8,
     "seconds": 8,
     "direct": {
-      "calls": 6459,
-      "calls_per_second": 805.1,
-      "p50": 9.415,
-      "p90": 11.976,
-      "p99": 18.754,
-      "mean": 9.818
+      "calls": 5946,
+      "calls_per_second": 741.5,
+      "p50": 10.405,
+      "p90": 12.373,
+      "p99": 16.347,
+      "mean": 10.617
     },
     "gateway": {
-      "calls": 1211,
-      "calls_per_second": 150.7,
-      "p50": 52.514,
-      "p90": 56.103,
-      "p99": 76.591,
-      "mean": 52.364
+      "calls": 1125,
+      "calls_per_second": 139.6,
+      "p50": 57.561,
+      "p90": 62.092,
+      "p99": 67.401,
+      "mean": 56.574
     }
   },
-  "audit_entries_written": 3062,
+  "audit_entries_written": 2890,
   "environment": {
     "python": "3.13.18",
     "platform": "Linux-6.18.44-fc-v1782-x86_64-with-glibc2.39",
     "cpus": 4,
     "date": "2026-12-15",
-    "commit": "a25274a003dfda835fa4a5bc63ed4641429ee71f",
+    "commit": "730055ab045fcd4d7b5fa5f7db0377c9b3b5aa86",
     "note": "client, gateway and upstream share one machine, so numbers include client cost"
   }
 }
