@@ -45,6 +45,7 @@ def echo_gateway() -> Gateway:
     return Gateway(
         [UpstreamConfig(name="echo", command=sys.executable, args=("-m", "mcpgw.examples.servers", "echo"))],
         allow_everything(),
+        trust_first_sync=True,
     )
 
 
@@ -151,7 +152,9 @@ async def test_policy_sees_the_user_and_agent_from_the_token() -> None:
     da = dev_auth(f"http://127.0.0.1:{port}", user="alice")
     policy = parse({"rules": [{"id": "bob-only", "effect": "allow", "users": ["bob"]}]})
     gw = Gateway(
-        [UpstreamConfig(name="echo", command=sys.executable, args=("-m", "mcpgw.examples.servers", "echo"))], policy
+        [UpstreamConfig(name="echo", command=sys.executable, args=("-m", "mcpgw.examples.servers", "echo"))],
+        policy,
+        trust_first_sync=True,
     )
     async with serve(authenticated_app(gw, da), port):
         storage = MemoryStorage()

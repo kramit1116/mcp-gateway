@@ -23,6 +23,7 @@ from starlette.applications import Starlette
 
 from mcpgw.approvals import ApprovalStore
 from mcpgw.limits import Limiter
+from mcpgw.pins import PinStore
 from mcpgw.policy.engine import Call, Decision, Policy
 from mcpgw.redact import Redactor
 from mcpgw.upstream import Upstream, UpstreamConfig, qualify, split
@@ -68,6 +69,9 @@ class Gateway:
         limiter: Limiter | None = None,
         redactor: Redactor | None = None,
         approval_wait: float = 0.0,
+        pins: PinStore | None = None,
+        pin_ttl: float = 10.0,
+        trust_first_sync: bool = False,
     ) -> None:
         """`policy=None` means no rules at all, so every call is denied: access is something you configure."""
         self.policy = policy or Policy(rules=())
@@ -77,6 +81,13 @@ class Gateway:
         self.limiter = limiter or Limiter()
         self.approval_wait = approval_wait  # seconds a call may stay open waiting for a person; 0 = answer at once
         self.redactor = redactor or Redactor()
+        self.pins = pins or PinStore()
+        self.pin_events: deque[tuple[str, str]] = deque(
+            maxlen=1000
+        )  # (tool, "new" | "changed" | "gone") as they were seen
+        self.pin_ttl = pin_ttl  # how long a tool listing is trusted before the next call re-reads it
+        self.trust_first_sync = trust_first_sync  # approve the tools of an upstream the first time it is seen
+        self._pins_synced = 0.0
         for c in configs:  # the upstream credentials must never reach an agent, so they are known secrets
             for value in c.headers.values():
                 self.redactor.add_secret(value)
@@ -102,6 +113,7 @@ class Gateway:
             for up in self.upstreams.values():
                 await up.connect()
                 connected.append(up)
+            await self.sync_pins(force=True, first=True)
             yield self
         finally:
             for up in reversed(connected):
@@ -111,11 +123,28 @@ class Gateway:
         """The policy tester: what would happen to this call, without making it."""
         return self.policy.decide(Call(user, agent, tool, arguments or {}))
 
+    async def sync_pins(self, *, force: bool = False, first: bool = False) -> None:
+        """Re-read every upstream's tools and compare them with the pins."""
+        if not force and time.monotonic() - self._pins_synced < self.pin_ttl:
+            return
+        for up in self.upstreams.values():
+            known = any(n.startswith(f"{up.name}__") and p.approved for n, p in self.pins.pins.items())
+            problems = self.pins.observe(up.name, await up.list_tools(), qualify)
+            if first and self.trust_first_sync and not known:
+                self.pins.approve_upstream(up.name, "first-sync")
+            elif problems:
+                self.pin_events.extend(problems)
+        self._pins_synced = time.monotonic()
+
     async def tools(self) -> list[types.Tool]:
+        """Every approved tool of every upstream, under its qualified name."""
+        await self.sync_pins()
         merged: list[types.Tool] = []
         for up in self.upstreams.values():
             for tool in await up.list_tools():
-                merged.append(tool.model_copy(update={"name": qualify(up.name, tool.name)}))
+                name = qualify(up.name, tool.name)
+                if self.pins.usable(name):
+                    merged.append(tool.model_copy(update={"name": name}))
         return merged
 
     async def _list_tools(
@@ -156,6 +185,12 @@ class Gateway:
 
         if decision.effect == "deny":
             return finish("denied", _error(f"denied: {decision.reason}"))
+        await self.sync_pins()
+        if not self.pins.usable(params.name):
+            status = self.pins.status(params.name)
+            return finish(
+                "pin-blocked", _error(f"blocked: the definition of {params.name} is {status} and not approved")
+            )
         if decision.effect == "approve":
             used = self.approvals.consume(user, agent, params.name, arguments)
             if used is None:

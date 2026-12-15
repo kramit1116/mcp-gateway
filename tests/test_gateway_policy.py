@@ -26,7 +26,10 @@ POLICY = parse(
 
 
 async def test_denied_by_default_and_by_argument_and_listing_is_filtered() -> None:
-    async with Gateway([cfg("echo"), cfg("mail"), cfg("tickets")], POLICY).running() as gw, Client(gw.server) as c:
+    async with (
+        Gateway([cfg("echo"), cfg("mail"), cfg("tickets")], POLICY, trust_first_sync=True).running() as gw,
+        Client(gw.server) as c,
+    ):
         names = {t.name for t in (await c.list_tools()).tools}
         assert names == {"echo__echo", "echo__add", "mail__send_mail"}  # tickets are invisible, not just forbidden
         assert (await c.call_tool("echo__add", {"a": 1, "b": 1})).content[0].text == "2"  # type: ignore[union-attr]
@@ -42,7 +45,7 @@ async def test_denied_by_default_and_by_argument_and_listing_is_filtered() -> No
 
 
 async def test_no_policy_means_nothing_is_allowed() -> None:
-    async with Gateway([cfg("echo")]).running() as gw, Client(gw.server) as c:
+    async with Gateway([cfg("echo")], trust_first_sync=True).running() as gw, Client(gw.server) as c:
         assert (await c.list_tools()).tools == []
         assert (await c.call_tool("echo__echo", {"text": "x"})).is_error
 
@@ -54,7 +57,7 @@ async def test_dry_run_decides_logs_and_never_calls_upstream() -> None:
             "modes": [{"agent": "local", "mode": "dry-run"}],
         }
     )
-    async with Gateway([cfg("mail")], policy).running() as gw, Client(gw.server) as c:
+    async with Gateway([cfg("mail")], policy, trust_first_sync=True).running() as gw, Client(gw.server) as c:
         out = await c.call_tool("mail__send_mail", {"to": "a@b.test", "subject": "s", "body": "b"})
         assert out.is_error and "dry run" in out.content[0].text  # type: ignore[union-attr]
         assert (await c.call_tool("mail__outbox_size", {})).content[0].text.startswith("dry run")  # type: ignore[union-attr]
@@ -64,14 +67,14 @@ async def test_dry_run_decides_logs_and_never_calls_upstream() -> None:
 async def test_shadow_policy_is_logged_next_to_the_live_one_and_changes_nothing() -> None:
     live = parse({"rules": [{"id": "live", "effect": "allow", "tools": ["echo__*"]}]})
     draft = parse({"rules": [{"id": "draft", "effect": "deny", "tools": ["echo__add"]}]})
-    async with Gateway([cfg("echo")], live, draft).running() as gw, Client(gw.server) as c:
+    async with Gateway([cfg("echo")], live, draft, trust_first_sync=True).running() as gw, Client(gw.server) as c:
         assert (await c.call_tool("echo__add", {"a": 1, "b": 2})).content[0].text == "3"  # type: ignore[union-attr]
         rec = gw.records[0]
         assert (rec.effect, rec.shadow_effect, rec.shadow_rule_id) == ("allow", "deny", "draft")
 
 
 async def test_policy_tester_answers_without_calling() -> None:
-    async with Gateway([cfg("mail")], POLICY).running() as gw:
+    async with Gateway([cfg("mail")], POLICY, trust_first_sync=True).running() as gw:
         d = gw.test_policy("alice", "agent", "mail__send_mail", {"to": "x@evil.test"})
         assert d.effect == "deny" and d.rule_id is None
         d = gw.test_policy("alice", "agent", "mail__send_mail", {"to": "bob@corp.test"})

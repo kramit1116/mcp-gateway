@@ -25,7 +25,7 @@ NEEDS_OK = parse(
 
 
 async def test_risky_call_is_held_then_runs_once_after_approval() -> None:
-    async with Gateway([cfg("mail")], NEEDS_OK).running() as gw, Client(gw.server) as c:
+    async with Gateway([cfg("mail")], NEEDS_OK, trust_first_sync=True).running() as gw, Client(gw.server) as c:
         held = await c.call_tool("mail__send_mail", MAIL)
         assert held.is_error and "approval required" in held.content[0].text  # type: ignore[union-attr]
         (pending,) = gw.approvals.pending()
@@ -40,7 +40,7 @@ async def test_risky_call_is_held_then_runs_once_after_approval() -> None:
 
 
 async def test_approval_does_not_cover_changed_arguments() -> None:
-    async with Gateway([cfg("mail")], NEEDS_OK).running() as gw, Client(gw.server) as c:
+    async with Gateway([cfg("mail")], NEEDS_OK, trust_first_sync=True).running() as gw, Client(gw.server) as c:
         await c.call_tool("mail__send_mail", MAIL)
         gw.approvals.decide(gw.approvals.pending()[0].id, True, "admin")
         changed = await c.call_tool("mail__send_mail", {**MAIL, "to": "evil@evil.test"})
@@ -49,7 +49,10 @@ async def test_approval_does_not_cover_changed_arguments() -> None:
 
 
 async def test_denied_approval_and_waiting_for_a_decision() -> None:
-    async with Gateway([cfg("mail")], NEEDS_OK, approval_wait=5).running() as gw, Client(gw.server) as c:
+    async with (
+        Gateway([cfg("mail")], NEEDS_OK, approval_wait=5, trust_first_sync=True).running() as gw,
+        Client(gw.server) as c,
+    ):
 
         async def decide(approve: bool) -> None:
             while not gw.approvals.pending():
@@ -68,7 +71,7 @@ async def test_denied_approval_and_waiting_for_a_decision() -> None:
 
 async def test_dry_run_with_approval_rule_still_does_not_call() -> None:
     policy = parse({"rules": [{"id": "ask", "effect": "approve"}], "modes": [{"agent": "local", "mode": "dry-run"}]})
-    async with Gateway([cfg("mail")], policy).running() as gw, Client(gw.server) as c:
+    async with Gateway([cfg("mail")], policy, trust_first_sync=True).running() as gw, Client(gw.server) as c:
         out = await c.call_tool("mail__send_mail", MAIL)
         assert out.is_error and "approval required" in out.content[0].text  # type: ignore[union-attr]
         gw.approvals.decide(gw.approvals.pending()[0].id, True, "admin")
@@ -80,7 +83,10 @@ async def test_rate_limit_and_budget_refuse_with_a_reason() -> None:
     limiter = Limiter(
         rate_limits=(RateLimit("user", per_second=0.001, burst=2),), budgets=(Budget(("echo__add",), calls_per_day=1),)
     )
-    async with Gateway([cfg("echo")], ALL, limiter=limiter).running() as gw, Client(gw.server) as c:
+    async with (
+        Gateway([cfg("echo")], ALL, limiter=limiter, trust_first_sync=True).running() as gw,
+        Client(gw.server) as c,
+    ):
         assert not (await c.call_tool("echo__add", {"a": 1, "b": 1})).is_error
         budget = await c.call_tool("echo__add", {"a": 1, "b": 1})
         assert budget.is_error and "budget" in budget.content[0].text  # type: ignore[union-attr]
@@ -93,7 +99,7 @@ async def test_rate_limit_and_budget_refuse_with_a_reason() -> None:
 
 async def test_secrets_are_redacted_in_tool_output_and_upstream_credentials_never_reach_the_agent() -> None:
     upstream = cfg("echo", env={"UPSTREAM_TOKEN": "up-s3cret-VALUE-123"})
-    async with Gateway([upstream], ALL).running() as gw, Client(gw.server) as c:
+    async with Gateway([upstream], ALL, trust_first_sync=True).running() as gw, Client(gw.server) as c:
         out = await c.call_tool("echo__echo", {"text": "token is up-s3cret-VALUE-123 and key AKIAIOSFODNN7EXAMPLE"})
         text = out.content[0].text  # type: ignore[union-attr]
         assert "up-s3cret" not in text and "AKIA" not in text
@@ -103,7 +109,7 @@ async def test_secrets_are_redacted_in_tool_output_and_upstream_credentials_neve
 
 async def test_secrets_the_agent_sends_are_redacted_before_the_tool_sees_them(tmp_path: Path) -> None:
     name = f"redact-{uuid.uuid4().hex}.txt"
-    async with Gateway([cfg("files")], ALL).running() as gw, Client(gw.server) as c:
+    async with Gateway([cfg("files")], ALL, trust_first_sync=True).running() as gw, Client(gw.server) as c:
         await c.call_tool("files__write_file", {"path": name, "content": "key=AKIAIOSFODNN7EXAMPLE end"})
         stored = (Path("/tmp/mcpgw-files") / name).read_text()
         (Path("/tmp/mcpgw-files") / name).unlink()
@@ -111,7 +117,7 @@ async def test_secrets_the_agent_sends_are_redacted_before_the_tool_sees_them(tm
 
 
 async def test_upstream_failure_is_reported_without_internals() -> None:
-    gw = Gateway([cfg("echo")], ALL)
+    gw = Gateway([cfg("echo")], ALL, trust_first_sync=True)
     async with gw.running(), Client(gw.server) as c:
 
         async def boom(tool: str, arguments: dict | None) -> None:  # type: ignore[type-arg]

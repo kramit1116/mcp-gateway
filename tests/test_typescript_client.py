@@ -25,7 +25,7 @@ pytestmark = pytest.mark.skipif(
 
 async def test_typescript_sdk_client_lists_and_calls_through_the_gateway() -> None:
     async with example_http("echo") as upstream_url:
-        gw = Gateway([UpstreamConfig(name="echo", url=upstream_url)], allow_everything())
+        gw = Gateway([UpstreamConfig(name="echo", url=upstream_url)], allow_everything(), trust_first_sync=True)
         async with serve(gw.http_app()) as base:
             proc = await asyncio.create_subprocess_exec(
                 "node", "client.mjs", f"{base}/mcp", cwd=TS,
