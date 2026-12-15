@@ -128,3 +128,24 @@ async def test_upstream_failure_is_reported_without_internals() -> None:
         text = out.content[0].text  # type: ignore[union-attr]
         assert out.is_error and "failed" in text and "hunter2" not in text and "10.0.0.5" not in text
         assert gw.records[-1].outcome == "upstream-error"
+
+
+async def test_every_content_type_is_redacted() -> None:
+    import mcp_types as types
+
+    from mcpgw.gateway import Gateway
+    from mcpgw.policy.loader import allow_everything
+
+    key = "AKIAIOSFODNN7EXAMPLE"
+    gw = Gateway([], allow_everything())
+    result = types.CallToolResult(
+        content=[
+            types.TextContent(text=f"text {key}"),
+            types.EmbeddedResource(resource=types.TextResourceContents(uri="file:///cfg", text=f"aws_key={key}")),
+            types.ResourceLink(uri=f"https://x.test/?k={key}", name=f"n-{key}"),
+        ],
+        structured_content={"k": key},
+        meta={"note": key},
+    )
+    out = gw._clean_result(result).model_dump_json()
+    assert key not in out and out.count("REDACTED") >= 5

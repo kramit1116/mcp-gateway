@@ -276,13 +276,11 @@ class Gateway:
         return finish("forwarded", result, redactions=self.redactor.total - before)
 
     def _clean_result(self, result: types.CallToolResult) -> types.CallToolResult:
-        content = []
-        for block in result.content:
-            if isinstance(block, types.TextContent):
-                block = block.model_copy(update={"text": self.redactor.text(block.text)})
-            content.append(block)
-        structured = self.redactor.json(result.structured_content) if result.structured_content is not None else None
-        return result.model_copy(update={"content": content, "structured_content": structured})
+        """Redact every string of the result: all content block types, structured content and `_meta`."""
+        dumped = result.model_dump(mode="json", by_alias=True, exclude_none=True)
+        cleaned = self.redactor.json(dumped)
+        # redact values only: field names (including the `type` tags) stay, so the result validates again
+        return types.CallToolResult.model_validate(cleaned)
 
     def http_app(
         self,
