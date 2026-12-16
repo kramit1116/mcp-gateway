@@ -1,5 +1,7 @@
 # mcpgw
 
+[![CI](https://github.com/kramit1116/mcp-gateway/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kramit1116/mcp-gateway/actions/workflows/ci.yml)
+
 A gateway between AI agents and MCP tool servers. Agents connect only to the gateway; it decides, per call, who may use
 which tool with which arguments, holds the upstream credentials, asks a person before risky calls, and writes every
 decision to a tamper-evident log.
