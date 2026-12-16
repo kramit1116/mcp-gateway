@@ -36,7 +36,7 @@ python -m mcpgw --config deploy/gateway.yaml --policy deploy/policy.yaml --data-
     --trust-first-sync --http 8080 --admin-port 8081
 ```
 
-or `docker compose up --build` (the image is built in CI; it could not be built in the development session).
+or `docker compose up --build` (the image is built in CI).
 Point any MCP client at `http://127.0.0.1:8080/mcp` and open `http://127.0.0.1:8081` for the admin UI (login with the
 token). Without `--dev-auth` the MCP endpoint takes no tokens: that is for local use only. With
 `--dev-auth http://127.0.0.1:8080` it requires OAuth tokens from the built-in development server.
@@ -83,7 +83,7 @@ make check        # ruff, mypy --strict, pytest (195 tests: unit, SDK client end
 CHROMIUM=<chrome> python e2e/ui_check.py --shots docs/img    # admin UI in a real browser, 390/820/1440 px
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same checks and builds the compose stack; it runs only on `main` and `claude/ci`.
+CI (`.github/workflows/ci.yml`) runs the same checks and builds the compose stack; it runs on pushes to `main` and on pull requests.
 
 ## Limits
 
@@ -107,7 +107,7 @@ CI (`.github/workflows/ci.yml`) runs the same checks and builds the compose stac
 - Redaction covers exact secrets, known key formats and high-entropy strings (values and dictionary keys of tool results, all content block types); other secrets pass.
 - The audit store is SQLite, not Postgres (design section 10). Key rotation for token issuers is a config change.
 - Tests use the official Python SDK client in both protocol eras. The TypeScript client test (`tests/test_typescript_client.py`)
-  needs `npm ci` in `tests/ts` and is skipped otherwise; CI runs it (green on `claude/ci`, run 49455008370).
+  needs `npm ci` in `tests/ts` and is skipped otherwise; CI runs it (green: https://github.com/kramit1116/mcp-gateway/actions/runs/49738178623).
 
 ## Licence
 
