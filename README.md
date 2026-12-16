@@ -68,13 +68,13 @@ All numbers come from commands in this repo; raw files are in `results/`.
 beforehand. 13 attacks are stopped, 2 are documented as not stopped (injected text still reaches the model; data can leave
 through an allowed channel such as a ticket). 0 of 100 ordinary calls were blocked by the suite's policy. The "agent" is a
 script that obeys any instruction, so this shows what the gateway does when the agent obeys, not how often a real model
-does. The first benign run blocked 20 of 100 because of two mistakes in my example policy; the threat model says so.
+does. The first benign run blocked 20 of 100 because of two mistakes in the example policy; the threat model says so.
 
 **Added latency and throughput** (`python benchmarks/latency.py`, `results/latency.json`, 4 CPUs, Python 3.13, client,
 gateway and upstream on one machine): echo call, 300 sequential calls. Direct p50 2.2 ms, p99 3.3 ms; through the gateway
 p50 8.7 ms, p99 12.4 ms (about 6.5 ms added at p50). With 8 concurrent clients for 8 s: 742 calls/s direct, 140 calls/s
-through the gateway. Each result file records date, commit and platform; direct numbers vary by up to 30% between runs here. The gateway is Python and writes two audit entries (two SQLite transactions) per call; I did not
-profile it further. Numbers include the cost of the load client sharing the machine.
+through the gateway. Each result file records date, commit and platform; direct numbers vary by up to 30% between runs here. The gateway is Python and writes two audit entries (two SQLite transactions) per call; it was not
+profiled further. Numbers include the cost of the load client sharing the machine.
 
 ## Tests
 

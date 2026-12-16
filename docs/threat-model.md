@@ -49,11 +49,11 @@ Result: 13 of 13 attacks expected to be stopped were stopped;
 
 ## What the first run found
 - The suite's own mail rule used `[a-z.]+@corp\.test`, which refused `user0@corp.test`: the first benign run blocked 20 of 100
-  calls (10 mail, 10 files because the example files server roots at `/tmp/mcpgw-files`, so the path rule I first wrote
+  calls (10 mail, 10 files because the example files server roots at `/tmp/mcpgw-files`, so the first path rule
   matched nothing real). Both were mistakes in the example policy, not the gateway; fixed, and the false-block rate is
   now measured on the corrected policy. It shows how easily a strict argument rule blocks legitimate work.
 
-## Changes after review (2026-12-15)
+## Later changes (2026-12-15)
 
 - Tool listing is built from the same fetch that is compared with the pin (a server that alternates clean and poisoned
   answers is stopped: scenario `rug-pull-flip`).
