@@ -34,7 +34,7 @@ Fixed assumptions:
 ## 2. Protocol baseline
 
 Checked against the official Python SDK `mcp` 2.3.0 (its version registry, since the specification site is not
-reachable from the build session; the build re-checks the official specification text through the SDK
+reachable from the environment where this was written; the official specification text is re-checked through the SDK
 repositories):
 
 - Newest revision **2026-07-28**: stateless. Each HTTP POST carries one JSON-RPC request with the protocol
@@ -219,7 +219,7 @@ A benign workload of ordinary calls under the same policies measures the false-b
 | M5 | Tool pinning and audit chain with verifier | rug-pull test; verifier detects edit, delete, reorder, truncation |
 | M6 | Admin UI: live calls, approvals, policy tester, pin diffs | Playwright: approve a held call and see it complete; layout at 390/820/1440 px, keyboard only |
 | M7 | Attack suite, benign workload, threat model doc | `results/attacks.json` matches expected outcomes; false-block rate recorded |
-| M8 | Compose, metrics, logs, latency and throughput benchmarks, README with screenshot and diagram, CI | `docker compose up` works from a fresh clone; every README number traceable to `results/`; CI green on `claude/ci` in under 10 minutes |
+| M8 | Compose, metrics, logs, latency and throughput benchmarks, README with screenshot and diagram, CI | `docker compose up` works from a fresh clone; every README number traceable to `results/`; CI green on `main` in under 10 minutes |
 
 ## 10. What failed
 
@@ -230,7 +230,7 @@ A benign workload of ordinary calls under the same policies measures the false-b
   with Ed25519 (EdDSA) and verified against keys configured per issuer and key id; there is no JWKS fetch yet, so key rotation
   means a config change. (4) A `jti` replay cache applies only to tokens carrying `otu` (one-time); ordinary access tokens are
   reusable for their 5-minute life by design, and a captured one can be revoked by `jti`.
-- M5 deviation: the audit log is SQLite (WAL), not Postgres: no Postgres server is available in the build session, and a
+- M5 deviation: the audit log is SQLite (WAL), not Postgres: no Postgres server was available during development, and a
   single gateway instance has one writer. The guarantee comes from the hash chain and the signed checkpoints, not from the
   database. `AuditLog` is the interface a Postgres store would implement. Truncating the tail after the last checkpoint is
   detectable only against a checkpoint exported earlier (`AuditLog.checkpoint_now`); the log alone cannot know.
